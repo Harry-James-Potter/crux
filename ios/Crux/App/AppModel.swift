@@ -40,6 +40,8 @@ final class AppModel {
     @ObservationIgnored private var homography: Homography? = nil
     @ObservationIgnored private var cameraForSession = false
     @ObservationIgnored private let defaults = UserDefaults.standard
+    /// UI tests: nothing saved or loaded, no Bluetooth or camera, the demo player on.
+    let testing = ProcessInfo.processInfo.arguments.contains("-UITesting")
 
     private static let settingsKey = "crux.settings"
     private static let placementKey = "crux.placement"
@@ -49,16 +51,26 @@ final class AppModel {
 
     init() {
         let d = UserDefaults.standard
-        settings = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
-        placement = AppModel.load(Placement.self, AppModel.placementKey) ?? Placement()
-        marks = AppModel.load(TableMarks.self, AppModel.marksKey) ?? TableMarks()
-        appearance = Appearance(rawValue: d.string(forKey: AppModel.appearanceKey) ?? "") ?? .light
-        #if targetEnvironment(simulator)
-        demoPlayer = d.object(forKey: AppModel.demoKey) as? Bool ?? true
-        #else
-        demoPlayer = d.bool(forKey: AppModel.demoKey)
-        #endif
-        sessions = AppModel.loadSessions()
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-UITesting") {
+            settings = DrillSettings()
+            placement = Placement()
+            marks = TableMarks()
+            appearance = args.contains("-Dark") ? .dark : .light
+            demoPlayer = true
+            sessions = []
+        } else {
+            settings = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
+            placement = AppModel.load(Placement.self, AppModel.placementKey) ?? Placement()
+            marks = AppModel.load(TableMarks.self, AppModel.marksKey) ?? TableMarks()
+            appearance = Appearance(rawValue: d.string(forKey: AppModel.appearanceKey) ?? "") ?? .light
+            #if targetEnvironment(simulator)
+            demoPlayer = d.object(forKey: AppModel.demoKey) as? Bool ?? true
+            #else
+            demoPlayer = d.bool(forKey: AppModel.demoKey)
+            #endif
+            sessions = AppModel.loadSessions()
+        }
         homography = marks.homography
         pods.remembered = rememberedPods
         pods.onTap = { [weak self] pod, tap in self?.tapped(pod, tap) }
@@ -68,7 +80,16 @@ final class AppModel {
     }
 
     func activate() {
-        pods.activate()
+        if !testing { pods.activate() }
+    }
+
+    /// The camera, for the Camera sheet.
+    func cameraOn() {
+        if !testing { camera.start() }
+    }
+
+    func cameraOff() {
+        if !testing { camera.stop() }
     }
 
     // MARK: Status
@@ -103,16 +124,17 @@ final class AppModel {
 
     func setAppearance(_ a: Appearance) {
         appearance = a
-        defaults.set(a.rawValue, forKey: AppModel.appearanceKey)
+        if !testing { defaults.set(a.rawValue, forKey: AppModel.appearanceKey) }
     }
 
     func setDemo(_ on: Bool) {
         demoPlayer = on
-        defaults.set(on, forKey: AppModel.demoKey)
+        if !testing { defaults.set(on, forKey: AppModel.demoKey) }
     }
 
     private func save<T: Encodable>(_ value: T, _ key: String) {
-        if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
+        guard !testing, let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key)
     }
 
     private static func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
@@ -132,7 +154,7 @@ final class AppModel {
     }
 
     private func saveSessions() {
-        guard let url = AppModel.sessionsURL, let data = try? JSONEncoder().encode(sessions) else { return }
+        guard !testing, let url = AppModel.sessionsURL, let data = try? JSONEncoder().encode(sessions) else { return }
         try? data.write(to: url, options: .atomic)
     }
 

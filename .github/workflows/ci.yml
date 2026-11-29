@@ -1,10 +1,12 @@
 name: CI
 
 # CruxKit (the drill, the pods' messages, judging) is tested on Linux on every push. The app is built for the iOS
-# simulator when the commit message says [ios], or when this workflow is run by hand.
+# simulator when the commit message says [ios], or when this workflow is run by hand; its UI test then goes through the
+# screens with the demo player, and the screenshots are published to the ci/screens branch.
 
 on:
   push:
+    branches-ignore: ['ci/**']  # where CI publishes the screenshots
   workflow_dispatch:
 
 concurrency:
@@ -37,6 +39,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')
     runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - name: Xcode and XcodeGen
@@ -48,11 +52,62 @@ jobs:
       - name: Generate the project
         working-directory: ios
         run: xcodegen generate
+      - name: Simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          best = None
+          for rt, devs in json.load(sys.stdin)["devices"].items():
+              if "iOS" not in rt: continue
+              ver = tuple(int(x) for x in re.findall(r"[0-9]+", rt.split("iOS")[-1])[:2])
+              for d in devs:
+                  if re.fullmatch(r"iPhone [0-9]+ Pro", d["name"]):
+                      key = (ver, d["name"])
+                      if best is None or key > best[0]: best = (key, d["udid"], d["name"])
+          print(best[1] if best else "")
+          print(best and best[2], best and best[0][0], file=sys.stderr)')
+          echo "SIM=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
       - name: Build
         run: |
           set -o pipefail
-          xcodebuild build -project ios/Crux.xcodeproj -scheme Crux -destination 'generic/platform=iOS Simulator' \
+          xcodebuild build-for-testing -project ios/Crux.xcodeproj -scheme Crux -destination "id=$SIM" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD|\*\*" | head -300
+      - name: Screens
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          xcrun simctl bootstatus "$SIM" -b >/dev/null || true
+          xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcodebuild test-without-building -project ios/Crux.xcodeproj -scheme Crux -destination "id=$SIM" \
+            -derivedDataPath build -resultBundlePath out/ui.xcresult 2>&1 | tee test.log | grep -E "error:|failed|passed|Executed|\*\*" | head -100
       - name: Errors
         if: failure()
-        run: grep -E "error:" build.log | sort -u | head -150 || true
+        run: grep -hE "error:|failed" build.log test.log 2>/dev/null | sort -u | head -150 || true
+      - name: Publish the screens
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -d out/ui.xcresult ] || exit 0
+          mkdir -p out/raw out/shots
+          xcrun xcresulttool export attachments --path out/ui.xcresult --output-path out/raw >/dev/null 2>&1 || true
+          python3 - <<'PY'
+          import json, os, shutil
+          try:
+              manifest = json.load(open("out/raw/manifest.json"))
+          except Exception:
+              manifest = []
+          for test in manifest:
+              for a in test.get("attachments", []):
+                  name = a.get("suggestedHumanReadableName", a["exportedFileName"]).split("_")[0]
+                  shutil.copy(os.path.join("out/raw", a["exportedFileName"]), os.path.join("out/shots", name + ".png"))
+          PY
+          ls out/shots
+          cd out/shots
+          git init -q -b ci/screens
+          git config user.name "CI"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -qm "Screens for ${GITHUB_SHA::7}" || exit 0
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci/screens

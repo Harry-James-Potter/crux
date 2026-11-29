@@ -47,12 +47,30 @@ targets:
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
         ENABLE_PREVIEWS: YES
+  CruxUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: CruxUITests
+    dependencies:
+      - target: Crux
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(CRUX_BUNDLE_ID).uitests
+        DEVELOPMENT_TEAM: $(CRUX_TEAM)
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Crux
 schemes:
   Crux:
     build:
       targets:
         Crux: all
+        CruxUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - CruxUITests
     archive:
       config: Release

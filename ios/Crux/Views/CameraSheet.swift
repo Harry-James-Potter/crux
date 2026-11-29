@@ -51,9 +51,9 @@ struct CameraSheet: View {
         }
         .onAppear {
             taps = model.marks.corners
-            model.camera.start()
+            model.cameraOn()
         }
-        .onDisappear { model.camera.stop() }
+        .onDisappear { model.cameraOff() }
         .alert("These corners don't make a table", isPresented: $invalid) {
             Button("OK", role: .cancel) {}
         } message: {
