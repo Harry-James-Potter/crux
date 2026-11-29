@@ -3,33 +3,33 @@ import XCTest
 
 final class TableTests: XCTestCase {
     func testLayouts() {
-        XCTAssertEqual(Layout.sixAndSix.slots.count, 12)
-        XCTAssertEqual(Layout.sixAndSix.farSlots.count, 6)
-        XCTAssertEqual(Layout.sixAndSix.nearSlots.count, 6)
-        XCTAssertEqual(Layout.twelve.slots.count, 12)
-        XCTAssertTrue(Layout.twelve.farSlots.isEmpty)
-        XCTAssertEqual(Set(Layout.sixAndSix.slots.map(\.id)).count, 12)
-        XCTAssertEqual(Set(Layout.twelve.slots.map(\.id)).count, 12)
+        XCTAssertEqual(TableLayout.sixAndSix.slots.count, 12)
+        XCTAssertEqual(TableLayout.sixAndSix.farSlots.count, 6)
+        XCTAssertEqual(TableLayout.sixAndSix.nearSlots.count, 6)
+        XCTAssertEqual(TableLayout.twelve.slots.count, 12)
+        XCTAssertTrue(TableLayout.twelve.farSlots.isEmpty)
+        XCTAssertEqual(Set(TableLayout.sixAndSix.slots.map(\.id)).count, 12)
+        XCTAssertEqual(Set(TableLayout.twelve.slots.map(\.id)).count, 12)
 
-        let near = Layout.sixAndSix.nearSlots
+        let near = TableLayout.sixAndSix.nearSlots
         XCTAssertEqual(near.map(\.position.x), [12.7, 64, 88.5, 139.8, 4.5, 148])
         XCTAssertEqual(near.map(\.position.y), [269.5, 269.5, 269.5, 269.5, 205, 205])
         XCTAssertEqual(near.filter(\.onSideLine).map(\.name), ["Left side", "Right side"])
-        XCTAssertEqual(Layout.sixAndSix.farSlots.map(\.position.y), [4.5, 4.5, 4.5, 4.5, 69, 69])
+        XCTAssertEqual(TableLayout.sixAndSix.farSlots.map(\.position.y), [4.5, 4.5, 4.5, 4.5, 69, 69])
 
-        let twelve = Layout.twelve.slots
+        let twelve = TableLayout.twelve.slots
         XCTAssertEqual(twelve.prefix(6).map(\.position.x), [12.7, 38.1, 63.5, 89, 114.4, 139.8])
         XCTAssertEqual(twelve[6].position, Vec2(4.5, 205))
         XCTAssertEqual(twelve[11].position, Vec2(148, 205))
         XCTAssertEqual(twelve.map(\.name).last, "Middle 6")
-        XCTAssertEqual(Layout.twelve.origin, Vec2(76.25, -40))
+        XCTAssertEqual(TableLayout.twelve.origin, Vec2(76.25, -40))
     }
 
     func testSlotsKnowTheirLayout() {
-        XCTAssertEqual(Layout.of(slot: "six.near.3"), .sixAndSix)
-        XCTAssertEqual(Layout.of(slot: "twelve.near.11"), .twelve)
-        XCTAssertNil(Layout.of(slot: "sixty.near.1"))
-        XCTAssertEqual(Layout.sixAndSix.slot("six.far.4")?.name, "Far left side")
+        XCTAssertEqual(TableLayout.of(slot: "six.near.3"), .sixAndSix)
+        XCTAssertEqual(TableLayout.of(slot: "twelve.near.11"), .twelve)
+        XCTAssertNil(TableLayout.of(slot: "sixty.near.1"))
+        XCTAssertEqual(TableLayout.sixAndSix.slot("six.far.4")?.name, "Far left side")
     }
 
     func testPlacingPods() {
@@ -58,7 +58,7 @@ final class TableTests: XCTestCase {
 
 final class ShotTests: XCTestCase {
     func testZonesFollowTheRacketHand() {
-        let near = Layout.sixAndSix.nearSlots
+        let near = TableLayout.sixAndSix.nearSlots
         let right = near.map { Shot.zone(of: $0.position, onSideLine: $0.onSideLine, rightHanded: true) }
         XCTAssertEqual(right, [.backhand, .elbow, .elbow, .forehand, .wideBackhand, .wideForehand])
         let left = near.map { Shot.zone(of: $0.position, onSideLine: $0.onSideLine, rightHanded: false) }
@@ -118,7 +118,7 @@ final class ShotTests: XCTestCase {
     }
 
     func testLeftHandedFromTheMiddle() throws {
-        let s = try XCTUnwrap(Shot(from: Layout.twelve.origin, to: Vec2(63.5, 205), onSideLine: false, rightHanded: false,
+        let s = try XCTUnwrap(Shot(from: TableLayout.twelve.origin, to: Vec2(63.5, 205), onSideLine: false, rightHanded: false,
                                    pivot: true, stances: .standard))
         XCTAssertEqual(s.zone, .elbow)
         XCTAssertEqual(s.side, 1)

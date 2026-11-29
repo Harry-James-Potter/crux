@@ -2,7 +2,7 @@ import XCTest
 @testable import CruxKit
 
 final class MachineTests: XCTestCase {
-    private func settings(balls: Int, judgeAt: JudgeMoment = .swing, layout: Layout = .sixAndSix) -> DrillSettings {
+    private func settings(balls: Int, judgeAt: JudgeMoment = .swing, layout: TableLayout = .sixAndSix) -> DrillSettings {
         var s = DrillSettings()
         s.ballsPerSet = balls
         s.judgeAt = judgeAt

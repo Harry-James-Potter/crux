@@ -53,8 +53,8 @@ struct DrillView: View {
         let layout = model.settings.layout
         let ready = model.readySpots
         VStack(spacing: 12) {
-            Picker("Layout", selection: $model.settings.layout) {
-                ForEach(Layout.allCases) { l in
+            Picker("TableLayout", selection: $model.settings.layout) {
+                ForEach(TableLayout.allCases) { l in
                     Text(l.title).tag(l)
                 }
             }

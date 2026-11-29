@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What the drawing of the table shows.
 struct TableScene: Equatable {
-    var layout: Layout
+    var layout: TableLayout
     /// What each pod shows (slot id → light); a slot not in it is off.
     var lights: [String: Light] = [:]
     /// The ball in play: its line from where it comes from, where you meet it, and where to stand.

@@ -12,7 +12,7 @@ public enum JudgeMoment: String, Codable, CaseIterable, Sendable {
 
 /// The drill's settings, kept between launches. A setting added later decodes to its default from what was saved before.
 public struct DrillSettings: Equatable, Codable, Sendable {
-    public var layout: Layout = .sixAndSix
+    public var layout: TableLayout = .sixAndSix
     /// Seconds between two balls.
     public var interval: Double = 1.25
     public var rightHanded = true
@@ -41,7 +41,7 @@ public struct DrillSettings: Equatable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = DrillSettings()
-        layout = (try? c.decodeIfPresent(Layout.self, forKey: .layout)) ?? d.layout
+        layout = (try? c.decodeIfPresent(TableLayout.self, forKey: .layout)) ?? d.layout
         interval = (try? c.decodeIfPresent(Double.self, forKey: .interval)) ?? d.interval
         rightHanded = (try? c.decodeIfPresent(Bool.self, forKey: .rightHanded)) ?? d.rightHanded
         pivot = (try? c.decodeIfPresent(Bool.self, forKey: .pivot)) ?? d.pivot
@@ -110,7 +110,7 @@ public struct Planner: Sendable {
 
     /// `available`: the spots with a pod (nil: every spot). With no pod on the far half, the ball still comes from one of
     /// its spots (6 + 6) or from the opponent's middle (12 on my side).
-    public mutating func next(layout: Layout, available: Set<String>?) -> (from: Slot?, target: Slot)? {
+    public mutating func next(layout: TableLayout, available: Set<String>?) -> (from: Slot?, target: Slot)? {
         let near = layout.nearSlots
         var targets = available.map { a in near.filter { a.contains($0.id) } } ?? near
         if targets.isEmpty { return nil }

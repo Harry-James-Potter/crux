@@ -94,14 +94,14 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
     public var date: Date
     /// Seconds played (pauses left out).
     public var duration: Double
-    public var layout: Layout
+    public var layout: TableLayout
     public var interval: Double
     public var balls: Int
     /// The camera followed you: the balls were judged.
     public var tracked: Bool
     public var stats: SessionStats
 
-    public init(id: UUID = UUID(), date: Date, duration: Double, layout: Layout, interval: Double, balls: Int, tracked: Bool,
+    public init(id: UUID = UUID(), date: Date, duration: Double, layout: TableLayout, interval: Double, balls: Int, tracked: Bool,
                 stats: SessionStats) {
         self.id = id
         self.date = date

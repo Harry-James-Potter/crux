@@ -26,7 +26,7 @@ final class AppModel {
     private(set) var marks: TableMarks
     private(set) var sessions: [SessionRecord]
     /// Placing the pods of this layout, and the spot waiting for its pod.
-    private(set) var placing: Layout? = nil
+    private(set) var placing: TableLayout? = nil
     private(set) var placingNext: String? = nil
     /// The set measures your stance instead of judging.
     private(set) var measuring = false
@@ -157,7 +157,7 @@ final class AppModel {
     // MARK: Placing the pods
 
     /// Lights the pods without a spot; a tap on one puts it on the spot waiting.
-    func startPlacing(_ layout: Layout, over: Bool = false) {
+    func startPlacing(_ layout: TableLayout, over: Bool = false) {
         if over {
             placement.clear(layout)
             savePlacement()

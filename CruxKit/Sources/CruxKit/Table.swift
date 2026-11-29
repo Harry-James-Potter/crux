@@ -13,7 +13,7 @@ public enum Table {
 }
 
 /// How the pods are set out.
-public enum Layout: String, Codable, CaseIterable, Identifiable, Sendable {
+public enum TableLayout: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Six on each half: deep backhand, two at the elbow and deep forehand along the end line, and one on each side line.
     case sixAndSix = "six"
     /// Twelve on your half: six along the end line, six halfway with the outer two on the side lines.
@@ -22,7 +22,7 @@ public enum Layout: String, Codable, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     public var title: String { self == .sixAndSix ? "6 + 6" : "12 on my side" }
 
-    public var slots: [Slot] { self == .sixAndSix ? Layout.six : Layout.twelveSlots }
+    public var slots: [Slot] { self == .sixAndSix ? TableLayout.six : TableLayout.twelveSlots }
     public var farSlots: [Slot] { slots.filter { $0.half == .far } }
     public var nearSlots: [Slot] { slots.filter { $0.half == .near } }
 
@@ -32,8 +32,8 @@ public enum Layout: String, Codable, CaseIterable, Identifiable, Sendable {
     public func slot(_ id: String) -> Slot? { slots.first { $0.id == id } }
 
     /// The layout a slot belongs to.
-    public static func of(slot id: String) -> Layout? {
-        Layout.allCases.first { id.hasPrefix($0.rawValue + ".") }
+    public static func of(slot id: String) -> TableLayout? {
+        TableLayout.allCases.first { id.hasPrefix($0.rawValue + ".") }
     }
 
     private static let endX = [12.7, 64, 88.5, 139.8]
@@ -102,13 +102,13 @@ public struct Placement: Codable, Equatable, Sendable {
 
     public func pod(at slot: String) -> String? { pods[slot] }
 
-    public func slot(of pod: String, in layout: Layout) -> Slot? {
+    public func slot(of pod: String, in layout: TableLayout) -> Slot? {
         layout.slots.first { pods[$0.id] == pod }
     }
 
     /// Puts `pod` on `slot`: it leaves the spot it had in that layout, and a pod already on `slot` leaves it.
     public mutating func place(_ pod: String, at slot: String) {
-        guard let layout = Layout.of(slot: slot) else { return }
+        guard let layout = TableLayout.of(slot: slot) else { return }
         for s in layout.slots where pods[s.id] == pod { pods[s.id] = nil }
         pods[slot] = pod
     }
@@ -117,17 +117,17 @@ public struct Placement: Codable, Equatable, Sendable {
         for (k, v) in pods where v == pod { pods[k] = nil }
     }
 
-    public mutating func clear(_ layout: Layout) {
+    public mutating func clear(_ layout: TableLayout) {
         for s in layout.slots { pods[s.id] = nil }
     }
 
-    public func placed(_ layout: Layout) -> Int { layout.slots.filter { pods[$0.id] != nil }.count }
+    public func placed(_ layout: TableLayout) -> Int { layout.slots.filter { pods[$0.id] != nil }.count }
 
     /// The first spot without a pod, in the layout's order.
-    public func firstFree(_ layout: Layout) -> Slot? { layout.slots.first { pods[$0.id] == nil } }
+    public func firstFree(_ layout: TableLayout) -> Slot? { layout.slots.first { pods[$0.id] == nil } }
 
     /// The spots with a pod among `connected` (all placed spots when nil).
-    public func ready(_ layout: Layout, connected: Set<String>?) -> Set<String> {
+    public func ready(_ layout: TableLayout, connected: Set<String>?) -> Set<String> {
         var out = Set<String>()
         for s in layout.slots {
             if let p = pods[s.id], connected?.contains(p) ?? true { out.insert(s.id) }

@@ -162,7 +162,7 @@ struct SessionDetail: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Layout", value: record.layout.title)
+                LabeledContent("TableLayout", value: record.layout.title)
                 LabeledContent("Ball every", value: Words.seconds(record.interval))
                 LabeledContent("Balls", value: "\(record.balls)")
                 LabeledContent("Time", value: Words.clock(record.duration))
