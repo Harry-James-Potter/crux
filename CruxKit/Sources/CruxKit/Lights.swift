@@ -21,6 +21,8 @@ public enum Light: String, Codable, CaseIterable, Sendable {
     case waiting
     /// Placing the pods: a pod just placed. Green.
     case placed
+    /// HIIT: the last seconds of a rest, every pod at once. White.
+    case cue
 
     public var podColor: PodColor {
         switch self {
@@ -31,7 +33,7 @@ public enum Light: String, Codable, CaseIterable, Sendable {
         case .locked, .good, .placed: return PodColor(0, 255, 30)
         case .tracker: return PodColor(255, 0, 160)
         case .miss: return PodColor(255, 0, 0)
-        case .waiting: return PodColor(255, 255, 255)
+        case .waiting, .cue: return PodColor(255, 255, 255)
         }
     }
 }
@@ -88,6 +90,38 @@ public struct SessionStats: Equatable, Codable, Sendable {
     }
 }
 
+/// One HIIT round's counts.
+public struct RoundStats: Equatable, Codable, Sendable {
+    public var reps = 0
+    public var good = 0
+    public var balls = 0
+
+    public init(reps: Int = 0, good: Int = 0, balls: Int = 0) {
+        self.reps = reps
+        self.good = good
+        self.balls = balls
+    }
+
+    public var goodRate: Double? { reps > 0 ? Double(good) / Double(reps) : nil }
+}
+
+/// How a HIIT session was set, and each of its rounds.
+public struct HIITRecord: Equatable, Codable, Sendable {
+    public var work: Double
+    public var rest: Double
+    public var perRound: Int
+    public var roundsPlanned: Int
+    public var rounds: [RoundStats]
+
+    public init(work: Double, rest: Double, perRound: Int, roundsPlanned: Int, rounds: [RoundStats]) {
+        self.work = work
+        self.rest = rest
+        self.perRound = perRound
+        self.roundsPlanned = roundsPlanned
+        self.rounds = rounds
+    }
+}
+
 /// A set you played, for Activity.
 public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
     public var id: UUID
@@ -100,9 +134,11 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
     /// The camera followed you: the balls were judged.
     public var tracked: Bool
     public var stats: SessionStats
+    /// HIIT's rounds, for a HIIT session (nil for a set, and for sets saved before HIIT).
+    public var hiit: HIITRecord?
 
     public init(id: UUID = UUID(), date: Date, duration: Double, layout: TableLayout, interval: Double, balls: Int, tracked: Bool,
-                stats: SessionStats) {
+                stats: SessionStats, hiit: HIITRecord? = nil) {
         self.id = id
         self.date = date
         self.duration = duration
@@ -111,21 +147,23 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
         self.balls = balls
         self.tracked = tracked
         self.stats = stats
+        self.hiit = hiit
     }
 
     /// One line per set, for a spreadsheet.
     public static func csv(_ records: [SessionRecord]) -> String {
         let iso = ISO8601DateFormatter()
-        var lines = ["date,layout,interval_s,balls,judged,good,good_pct,avg_lock_s,top_miss,"
-            + Miss.allCases.map(\.rawValue).joined(separator: ",") + ",duration_s"]
+        var lines = ["date,mode,layout,interval_s,balls,judged,good,good_pct,avg_lock_s,top_miss,"
+            + Miss.allCases.map(\.rawValue).joined(separator: ",") + ",rounds,duration_s"]
         for r in records {
             let s = r.stats
             var f: [String] = [
-                iso.string(from: r.date), r.layout.rawValue, String(format: "%.2f", r.interval), "\(r.balls)",
+                iso.string(from: r.date), r.hiit == nil ? "set" : "hiit", r.layout.rawValue, String(format: "%.2f", r.interval), "\(r.balls)",
                 "\(s.reps)", "\(s.good)", s.goodRate.map { String(format: "%.1f", $0 * 100) } ?? "",
                 s.averageLock.map { String(format: "%.2f", $0) } ?? "", s.topMiss?.rawValue ?? ""
             ]
             f += Miss.allCases.map { "\(s.count($0))" }
+            f.append(r.hiit.map { "\($0.rounds.count)" } ?? "")
             f.append(String(format: "%.0f", r.duration))
             lines.append(f.joined(separator: ","))
         }

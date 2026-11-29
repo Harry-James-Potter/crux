@@ -23,9 +23,29 @@ struct SettingsView: View {
                 Picker("Judge at", selection: $model.settings.judgeAt) {
                     ForEach(JudgeMoment.allCases, id: \.self) { m in Text(m.title).tag(m) }
                 }
+                Picker("Mode", selection: $model.settings.mode) {
+                    ForEach(DrillMode.allCases, id: \.self) { m in Text(m.title).tag(m) }
+                }
                 Picker("Set", selection: $model.settings.ballsPerSet) {
                     ForEach(DrillSettings.setLengths, id: \.self) { n in Text(Words.setLength(n)).tag(n) }
                 }
+            }
+
+            Section {
+                Picker("Work", selection: $model.settings.work) {
+                    ForEach(DrillSettings.works, id: \.self) { v in Text("\(Int(v)) s").tag(v) }
+                }
+                Picker("Rest", selection: $model.settings.rest) {
+                    ForEach(DrillSettings.rests, id: \.self) { v in Text("\(Int(v)) s").tag(v) }
+                }
+                Picker("Rounds", selection: $model.settings.rounds) {
+                    ForEach(DrillSettings.roundCounts, id: \.self) { n in Text("\(n)").tag(n) }
+                }
+                Toggle("HIIT sounds", isOn: $model.settings.hiitSounds)
+            } header: {
+                Text("HIIT")
+            } footer: {
+                Text("Each round is as many balls as fit in the work time (\(model.settings.ballsPerRound) at \(Words.seconds(model.settings.interval))). In the last three seconds of a rest, every pod flashes white.")
             }
 
             Section("Feedback") {
@@ -152,6 +172,10 @@ struct SessionRow: View {
     }
 
     private var details: String {
+        if let h = record.hiit {
+            return ["HIIT", "\(h.rounds.count) × \(h.perRound) balls", record.layout.title, Words.clock(record.duration)]
+                .joined(separator: " · ")
+        }
         var parts = [record.layout.title, Words.plural(record.balls, "ball"), Words.clock(record.duration)]
         if !record.tracked { parts.append("lights only") }
         return parts.joined(separator: " · ")
@@ -164,10 +188,28 @@ struct SessionDetail: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("TableLayout", value: record.layout.title)
+                if let h = record.hiit {
+                    LabeledContent("Mode", value: "HIIT · \(Int(h.work)) s work, \(Int(h.rest)) s rest")
+                }
+                LabeledContent("Layout", value: record.layout.title)
                 LabeledContent("Ball every", value: Words.seconds(record.interval))
                 LabeledContent("Balls", value: "\(record.balls)")
                 LabeledContent("Time", value: Words.clock(record.duration))
+            }
+            if let h = record.hiit, !h.rounds.isEmpty {
+                Section("Rounds") {
+                    ForEach(Array(h.rounds.enumerated()), id: \.offset) { i, r in
+                        HStack(spacing: 12) {
+                            Text("Round \(i + 1)").frame(width: 84, alignment: .leading)
+                            ProgressView(value: r.goodRate ?? Double(r.balls) / Double(max(1, h.perRound)))
+                                .tint(Theme.good)
+                            Text(r.goodRate.map { "\(r.good) of \(r.reps) · \(Words.percent($0))" } ?? Words.plural(r.balls, "ball"))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
             }
             if record.tracked {
                 Section("Judged") {

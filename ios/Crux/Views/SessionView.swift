@@ -17,7 +17,7 @@ struct SessionView: View {
             if m.tracking { legend }
             counts(m)
             buttons(m)
-            Text(m.isRunning && !model.pods.ready.isEmpty ? "Tap any pod to pause." : " ")
+            Text((m.isRunning || m.phase == .rest) && !model.pods.ready.isEmpty ? "Tap any pod to pause." : " ")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -65,19 +65,27 @@ struct SessionView: View {
             switch m.phase {
             case let .countdown(left):
                 Text("\(Int(left.rounded(.up)))").font(.largeTitle.bold()).monospacedDigit()
-                Text("Get ready").foregroundStyle(.secondary)
+                Text(m.hiit ? "Get ready · \(Words.plural(m.roundsPlanned, "round")) of \(m.ballsPerRound) balls" : "Get ready")
+                    .foregroundStyle(.secondary)
             case .running:
                 if let b = m.ball {
+                    if m.hiit { roundLine(m) }
                     Text(b.shot.place).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.7)
                     subtitle(m, b)
                 } else {
                     Text(" ").font(.title.bold())
                 }
+            case .rest:
+                restHeader(m, paused: false)
             case .paused:
-                Text("Paused").font(.title.bold())
-                Text("Tap a pod or Resume.").foregroundStyle(.secondary)
+                if m.resting {
+                    restHeader(m, paused: true)
+                } else {
+                    Text("Paused").font(.title.bold())
+                    Text("Tap a pod or Resume.").foregroundStyle(.secondary)
+                }
             case .finished:
-                Text(model.measuring ? "Stance measured" : "Set done").font(.title.bold())
+                Text(model.measuring ? "Stance measured" : (m.hiit ? "HIIT done" : "Set done")).font(.title.bold())
                 Text(summary(m)).foregroundStyle(.secondary)
             case .idle:
                 Text(" ").font(.title.bold())
@@ -85,6 +93,22 @@ struct SessionView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    /// HIIT: the round, and the work left in it.
+    private func roundLine(_ m: DrillMachine) -> some View {
+        Text("Round \(m.round) of \(m.roundsPlanned)" + (m.workLeft.map { " · \(Int($0.rounded(.up))) s left" } ?? ""))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+            .monospacedDigit()
+    }
+
+    /// HIIT, between two rounds: the seconds left, and the round that comes next.
+    @ViewBuilder
+    private func restHeader(_ m: DrillMachine, paused: Bool) -> some View {
+        Text(paused ? "Rest · paused" : "Rest").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+        Text(Words.clock(m.restLeft.rounded(.up))).font(.largeTitle.bold()).monospacedDigit()
+        Text("Round \(m.round + 1) of \(m.roundsPlanned) next").foregroundStyle(.secondary)
     }
 
     @ViewBuilder
@@ -142,7 +166,28 @@ struct SessionView: View {
                 }
                 count(Words.clock(m.clock), "Time")
             }
-            if m.tracking {
+            if m.hiit {
+                Divider()
+                HStack(spacing: 7) {
+                    Text("Rounds").padding(.trailing, 4)
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(0..<m.roundsPlanned, id: \.self) { i in
+                            RoundBar(stats: i < m.rounds.count ? m.rounds[i] : nil,
+                                     now: i == m.round - 1 && m.phase != .finished && !m.resting,
+                                     tracked: m.tracking, perRound: m.ballsPerRound)
+                        }
+                    }
+                    .frame(height: 22, alignment: .bottom)
+                    Spacer(minLength: 0)
+                    if m.tracking, let rate = m.rounds.last?.goodRate {
+                        Text("This round " + Words.percent(rate))
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Round \(m.round) of \(m.roundsPlanned)")
+            } else if m.tracking {
                 Divider()
                 HStack(spacing: 7) {
                     Text("Last 10").padding(.trailing, 4)
@@ -181,7 +226,7 @@ struct SessionView: View {
     @ViewBuilder
     private func buttons(_ m: DrillMachine) -> some View {
         switch m.phase {
-        case .running:
+        case .running, .rest:
             HStack(spacing: 10) {
                 Button("Pause") { model.engine.pause() }.buttonStyle(ProminentButtonStyle())
                 Button("Stop") { ending = true }.buttonStyle(GlassButtonStyle())
@@ -232,7 +277,28 @@ struct SessionView: View {
             return "Forehand \(Words.centimetres(s.forehand.lateral)) beside, \(Words.centimetres(s.forehand.depth)) behind. "
                 + "Backhand \(Words.centimetres(s.backhand.lateral)) beside, \(Words.centimetres(s.backhand.depth)) behind."
         }
-        guard m.tracking, let rate = m.stats.goodRate else { return Words.plural(m.balls, "ball") + " in " + Words.clock(m.clock) }
-        return "\(Words.percent(rate)) good of \(Words.plural(m.stats.reps, "ball"))"
+        let rounds = m.hiit ? Words.plural(m.rounds.count, "round") + " · " : ""
+        guard m.tracking, let rate = m.stats.goodRate else { return rounds + Words.plural(m.balls, "ball") + " in " + Words.clock(m.clock) }
+        return rounds + "\(Words.percent(rate)) good of \(Words.plural(m.stats.reps, "ball"))"
+    }
+}
+
+/// One HIIT round in the counts: its good rate as a bar (or how far it went, without judging); a round to come is a stub.
+struct RoundBar: View {
+    let stats: RoundStats?
+    let now: Bool
+    let tracked: Bool
+    let perRound: Int
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2, style: .continuous)
+            .fill(stats == nil ? Color.secondary.opacity(0.25) : (now ? Theme.accent : Theme.good))
+            .frame(width: 9, height: height)
+    }
+
+    private var height: CGFloat {
+        guard let s = stats else { return 4 }
+        if tracked, let rate = s.goodRate { return 22 * max(0.08, CGFloat(rate)) }
+        return 22 * min(1, CGFloat(s.balls) / CGFloat(max(1, perRound)))
     }
 }

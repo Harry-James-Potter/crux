@@ -17,6 +17,13 @@ Two layouts:
 
 Backhand and elbow balls are played with a pivot forehand, or a backhand (Settings › Pivot on backhand).
 
+Two modes:
+
+- **Set**: a number of balls (30 by default).
+- **HIIT**: rounds of work and rest (8 rounds, 30 s of work and 15 s of rest by default). A round is as many balls as fit
+  in the work time; in the rest the pods go dark, then all flash white in its last three seconds, with a tick for each.
+  Two high notes start a round and a low one starts a rest.
+
 ## Setting up
 
 1. **Pods**: Drill › Pods (or the pods chip). The pods nearby connect; tap **Place pods**, then tap each pod on the table

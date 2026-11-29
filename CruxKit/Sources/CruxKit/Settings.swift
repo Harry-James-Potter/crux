@@ -10,6 +10,13 @@ public enum JudgeMoment: String, Codable, CaseIterable, Sendable {
     public var title: String { self == .swing ? "Your swing" : "The beat" }
 }
 
+/// A set of a number of balls, or HIIT: rounds of balls with a rest between them.
+public enum DrillMode: String, Codable, CaseIterable, Sendable {
+    case set, hiit
+
+    public var title: String { self == .set ? "Set" : "HIIT" }
+}
+
 /// The drill's settings, kept between launches. A setting added later decodes to its default from what was saved before.
 public struct DrillSettings: Equatable, Codable, Sendable {
     public var layout: TableLayout = .sixAndSix
@@ -27,15 +34,31 @@ public struct DrillSettings: Equatable, Codable, Sendable {
     public var stances: Stances = .standard
     /// The wrist's speed that makes a swing (cm/s).
     public var swingSpeed: Double = 220
+    public var mode: DrillMode = .set
+    /// HIIT: seconds of work in a round, seconds of rest between rounds, how many rounds, and its sounds.
+    public var work: Double = 30
+    public var rest: Double = 15
+    public var rounds = 8
+    public var hiitSounds = true
 
     public static let intervals: [Double] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
     public static let tolerances: [Double] = [6, 8, 10, 12, 15, 20]
     public static let setLengths = [20, 30, 50, 100, 0]
+    public static let works: [Double] = [20, 30, 40, 45, 60]
+    public static let rests: [Double] = [10, 15, 20, 30, 45, 60]
+    public static let roundCounts = [4, 6, 8, 10, 12]
+
+    /// HIIT: the balls in a round, as many as fit in the work time.
+    public var ballsPerRound: Int { max(1, Int((work / interval).rounded())) }
+
+    /// HIIT: the whole session, rests included (seconds).
+    public var hiitLength: Double { Double(rounds * ballsPerRound) * interval + Double(max(0, rounds - 1)) * rest }
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case layout, interval, rightHanded, pivot, tolerance, judgeAt, ballsPerSet, lockSound, stances, swingSpeed
+        case mode, work, rest, rounds, hiitSounds
     }
 
     public init(from decoder: Decoder) throws {
@@ -51,6 +74,14 @@ public struct DrillSettings: Equatable, Codable, Sendable {
         lockSound = (try? c.decodeIfPresent(Bool.self, forKey: .lockSound)) ?? d.lockSound
         stances = (try? c.decodeIfPresent(Stances.self, forKey: .stances)) ?? d.stances
         swingSpeed = (try? c.decodeIfPresent(Double.self, forKey: .swingSpeed)) ?? d.swingSpeed
+        mode = (try? c.decodeIfPresent(DrillMode.self, forKey: .mode)) ?? d.mode
+        work = (try? c.decodeIfPresent(Double.self, forKey: .work)) ?? d.work
+        rest = (try? c.decodeIfPresent(Double.self, forKey: .rest)) ?? d.rest
+        rounds = (try? c.decodeIfPresent(Int.self, forKey: .rounds)) ?? d.rounds
+        hiitSounds = (try? c.decodeIfPresent(Bool.self, forKey: .hiitSounds)) ?? d.hiitSounds
+        work = min(max(work, 5), 300)
+        rest = min(max(rest, 0), 300)
+        rounds = min(max(rounds, 1), 50)
         interval = min(max(interval, 0.6), 5)
         tolerance = min(max(tolerance, 3), 40)
         ballsPerSet = max(ballsPerSet, 0)

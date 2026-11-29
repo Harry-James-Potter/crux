@@ -19,13 +19,13 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - `CruxKit/` (Swift package, no UI, builds on Linux): `Geometry.swift` (points, the picture-to-table homography),
   `Table.swift` (the table, the two layouts and their spots, which pod is on which spot), `Shot.swift` (a ball: contact
   point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
-  `DrillMachine.swift` (a set: lights, judging, counts, on a clock you give it), `Settings.swift` (settings, words,
+  `DrillMachine.swift` (a set, or HIIT's rounds and rests: lights, judging, counts, on a clock you give it), `Settings.swift` (settings, words,
   the planner, the stance calibrator), `Lights.swift` (what pods show, stats, records and CSV), `PodProtocol.swift`
   (the pods' Bluetooth messages), `SimulatedPlayer.swift` (the demo player, also used by the tests).
 - `ios/` (the app): `project.yml` (XcodeGen; `Crux.xcodeproj` is generated, not committed), `Config/Crux.xcconfig`
   (bundle id, team; `Local.xcconfig` overrides it and isn't committed), `Crux/App` (`CruxApp`, `AppModel`),
   `Crux/Pods` (`PodCentral`: Core Bluetooth), `Crux/Camera` (`CameraService`: capture and Vision's body pose,
-  `CameraPreview`), `Crux/Drill` (`DrillEngine`: the set on a 60 Hz clock), `Crux/Views`, `Crux/Resources`.
+  `CameraPreview`), `Crux/Drill` (`DrillEngine`: the set on a 60 Hz clock; `Tones`: the lock and HIIT's sounds), `Crux/Views`, `Crux/Resources`.
 - `design/icon.py` draws the app icon into the asset catalog. `docs/PROTOCOL.md`: the pods' protocol.
 
 ## Working on it

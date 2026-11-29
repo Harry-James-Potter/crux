@@ -28,7 +28,7 @@ enum Theme {
         case .locked, .good, .placed: return Color(hex: 0x30D158)
         case .tracker: return Color(hex: 0xFF2DAA)
         case .miss: return Color(hex: 0xFF453A)
-        case .waiting: return .white
+        case .waiting, .cue: return .white
         }
     }
 }

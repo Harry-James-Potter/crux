@@ -54,9 +54,16 @@ struct DrillView: View {
         let layout = model.settings.layout
         let ready = model.readySpots
         VStack(spacing: 12) {
-            Picker("TableLayout", selection: $model.settings.layout) {
+            Picker("Layout", selection: $model.settings.layout) {
                 ForEach(TableLayout.allCases) { l in
                     Text(l.title).tag(l)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            Picker("Mode", selection: $model.settings.mode) {
+                ForEach(DrillMode.allCases, id: \.self) { m in
+                    Text(m.title).tag(m)
                 }
             }
             .pickerStyle(.segmented)
@@ -65,7 +72,7 @@ struct DrillView: View {
                       label: "The table from above: \(layout.title), \(ready.count) of \(layout.slots.count) pods ready")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 10) {
+            HStack(spacing: model.settings.mode == .hiit ? 8 : 10) {
                 Menu {
                     Picker("Ball every", selection: $model.settings.interval) {
                         ForEach(DrillSettings.intervals, id: \.self) { v in
@@ -75,25 +82,14 @@ struct DrillView: View {
                 } label: {
                     Tile(title: "Ball every", value: Words.seconds(model.settings.interval))
                 }
-                Menu {
-                    Picker("Pivot", selection: $model.settings.pivot) {
-                        Text("On").tag(true)
-                        Text("Off").tag(false)
-                    }
-                } label: {
-                    Tile(title: "Pivot", value: model.settings.pivot ? "On" : "Off")
-                }
-                Menu {
-                    Picker("Racket hand", selection: $model.settings.rightHanded) {
-                        Text("Right").tag(true)
-                        Text("Left").tag(false)
-                    }
-                } label: {
-                    Tile(title: "Racket hand", value: model.settings.rightHanded ? "Right" : "Left")
+                if model.settings.mode == .hiit {
+                    hiitTiles
+                } else {
+                    setTiles
                 }
             }
 
-            Button(model.demoPlayer ? "Start demo" : "Start drill") { model.startSet() }
+            Button(startTitle) { model.startSet() }
                 .buttonStyle(ProminentButtonStyle())
                 .accessibilityIdentifier("start")
             Text(hint)
@@ -132,12 +128,73 @@ struct DrillView: View {
         }
     }
 
+    @ViewBuilder private var setTiles: some View {
+        @Bindable var model = model
+        Menu {
+            Picker("Pivot", selection: $model.settings.pivot) {
+                Text("On").tag(true)
+                Text("Off").tag(false)
+            }
+        } label: {
+            Tile(title: "Pivot", value: model.settings.pivot ? "On" : "Off")
+        }
+        Menu {
+            Picker("Racket hand", selection: $model.settings.rightHanded) {
+                Text("Right").tag(true)
+                Text("Left").tag(false)
+            }
+        } label: {
+            Tile(title: "Racket hand", value: model.settings.rightHanded ? "Right" : "Left")
+        }
+    }
+
+    @ViewBuilder private var hiitTiles: some View {
+        @Bindable var model = model
+        let st = model.settings
+        Menu {
+            Picker("Work", selection: $model.settings.work) {
+                ForEach(DrillSettings.works, id: \.self) { v in
+                    Text("\(Int(v)) s · \(Words.plural(max(1, Int((v / st.interval).rounded())), "ball"))").tag(v)
+                }
+            }
+        } label: {
+            Tile(title: "Work", value: "\(Int(st.work)) s")
+        }
+        Menu {
+            Picker("Rest", selection: $model.settings.rest) {
+                ForEach(DrillSettings.rests, id: \.self) { v in
+                    Text("\(Int(v)) s").tag(v)
+                }
+            }
+        } label: {
+            Tile(title: "Rest", value: "\(Int(st.rest)) s")
+        }
+        Menu {
+            Picker("Rounds", selection: $model.settings.rounds) {
+                ForEach(DrillSettings.roundCounts, id: \.self) { n in
+                    Text(Words.plural(n, "round")).tag(n)
+                }
+            }
+        } label: {
+            Tile(title: "Rounds", value: "\(st.rounds)")
+        }
+    }
+
+    private var startTitle: String {
+        if model.settings.mode == .hiit { return "Start HIIT" }
+        return model.demoPlayer ? "Start demo" : "Start drill"
+    }
+
     private var podsColor: Color {
         if model.podsReady { return Theme.good }
         return model.readySpots.isEmpty ? .secondary : .orange
     }
 
     private var hint: String {
+        let st = model.settings
+        if st.mode == .hiit {
+            return "\(st.rounds) rounds of \(st.ballsPerRound) balls with \(Int(st.rest)) s rest: \(Words.clock(st.hiitLength)) in all."
+        }
         if model.demoPlayer { return "The demo player moves for you." }
         if !model.tableMarked { return "Lights only. Mark the table to add the tracker." }
         if model.readySpots.isEmpty { return "No pods ready: the set plays on screen." }

@@ -176,6 +176,85 @@ final class MachineTests: XCTestCase {
         XCTAssertEqual(m.stop(at: t), [])
     }
 
+    func testHIIT() {
+        var s = settings(balls: 30)
+        s.mode = .hiit
+        s.work = 10
+        s.rest = 5
+        s.rounds = 3
+        var m = DrillMachine(settings: s, tracking: true, seed: 9)
+        XCTAssertTrue(m.hiit)
+        XCTAssertEqual(m.ballsPerRound, 8)
+        var player = SimulatedPlayer(level: .accurate, seed: 4)
+        var current = SimulatedPlayer.ready(rightHanded: true)
+        var events: [DrillEvent] = []
+        var flashes = 0
+        var sawRest = false
+        var t = 0.0
+        m.start(at: t)
+        while m.phase != .finished, t < 120 {
+            t += 1.0 / 60
+            if m.ball != nil, let bt = m.ballTime {
+                current = player.hips(at: bt)
+                m.see(Pose(time: t, hips: current, wrist: player.wrist(at: bt)))
+            }
+            let new = m.tick(at: t)
+            events += new
+            for e in new {
+                if case .ball = e, let b = m.ball { player.plan(b.shot, interval: s.interval, tolerance: s.tolerance, from: current) }
+            }
+            if m.phase == .rest {
+                sawRest = true
+                XCTAssertNil(m.ball)
+                XCTAssertTrue(m.resting)
+                if m.lights.values.allSatisfy({ $0 == .cue }) { flashes += 1 } else { XCTAssertTrue(m.lights.values.allSatisfy { $0 == .off }) }
+            }
+        }
+        XCTAssertTrue(sawRest)
+        XCTAssertEqual(m.balls, 24)
+        XCTAssertEqual(m.stats.reps, 24)
+        XCTAssertEqual(m.rounds.map(\.balls), [8, 8, 8])
+        XCTAssertEqual(m.rounds.map(\.reps), [8, 8, 8])
+        XCTAssertEqual(m.rounds.map(\.good).reduce(0, +), m.stats.good)
+        XCTAssertEqual(events.filter { if case .work = $0 { return true } else { return false } }, [.work(1), .work(2), .work(3)])
+        XCTAssertEqual(events.filter { if case .rest = $0 { return true } else { return false } }, [.rest(1), .rest(2)])
+        XCTAssertEqual(events.filter { $0 == .cue }.count, 6)
+        XCTAssertGreaterThan(flashes, 60)
+        XCTAssertEqual(m.clock, 3 * 10 + 2 * 5, accuracy: 0.6)
+        let r = m.record(date: Date())
+        XCTAssertEqual(r?.hiit?.rounds.count, 3)
+        XCTAssertEqual(r?.hiit?.perRound, 8)
+    }
+
+    func testPauseInARest() {
+        var s = settings(balls: 30)
+        s.mode = .hiit
+        s.work = 5
+        s.rest = 10
+        s.rounds = 2
+        var m = DrillMachine(settings: s, tracking: false, seed: 2)
+        var t = 0.0
+        m.start(at: t)
+        while m.phase != .rest, t < 30 {
+            t += 1.0 / 60
+            _ = m.tick(at: t)
+        }
+        XCTAssertEqual(m.phase, .rest)
+        XCTAssertEqual(m.round, 1)
+        for _ in 0..<60 { t += 1.0 / 60; _ = m.tick(at: t) }
+        let left = m.restLeft
+        m.pause(at: t)
+        XCTAssertTrue(m.resting)
+        for _ in 0..<120 { t += 1.0 / 60; _ = m.tick(at: t) }
+        XCTAssertEqual(m.restLeft, left, accuracy: 1e-9)
+        m.resume(at: t)
+        XCTAssertEqual(m.phase, .rest)
+        while m.phase == .rest, t < 60 { t += 1.0 / 60; _ = m.tick(at: t) }
+        XCTAssertEqual(m.phase, .running)
+        XCTAssertEqual(m.round, 2)
+        XCTAssertNotNil(m.workLeft)
+    }
+
     func testMeasuringYourStance() {
         var s = settings(balls: 30)
         s.pivot = false

@@ -44,6 +44,10 @@ public enum DrillEvent: Equatable, Sendable {
     /// You got to the hitting spot (once per ball).
     case locked
     case judged(Judgement)
+    /// HIIT: a round starts (its number), a rest starts (after that round), one of the rest's last three seconds.
+    case work(Int)
+    case rest(Int)
+    case cue
     /// The set is over.
     case finished
 }
@@ -54,12 +58,17 @@ public enum DrillEvent: Equatable, Sendable {
 /// Each ball lights a pod on your half (and in 6 + 6 the one it comes from on the far half). The tracker lights the pod
 /// whose hitting spot is nearest to you; when it reaches the target the target turns orange, then green within the
 /// tolerance. The ball is judged at your swing (or on the beat), and shows green or red until the next one.
+///
+/// In HIIT, the balls come in rounds, as many as fit in the work time, with a rest between rounds: the pods go dark, then
+/// all flash white in the rest's last three seconds.
 public struct DrillMachine: Sendable {
     public enum Phase: Equatable, Sendable {
         case idle
         /// Seconds left before the first ball.
         case countdown(Double)
         case running
+        /// HIIT, between two rounds.
+        case rest
         case paused
         case finished
     }
@@ -89,6 +98,16 @@ public struct DrillMachine: Sendable {
     public private(set) var clock = 0.0
     public private(set) var lights: [String: Light] = [:]
     public private(set) var calibrator = StanceCalibrator()
+    /// HIIT: on, the balls in a round, the rounds to play; the round in play, its balls so far, the rest's seconds left,
+    /// and each round's counts.
+    public let hiit: Bool
+    public let ballsPerRound: Int
+    public let roundsPlanned: Int
+    public private(set) var round = 0
+    public private(set) var inRound = 0
+    public private(set) var restLeft = 0.0
+    public private(set) var rounds: [RoundStats] = []
+    private var pausedFrom: Phase?
 
     private var planner: Planner
     private var tracker = Tracker()
@@ -112,6 +131,9 @@ public struct DrillMachine: Sendable {
         planner = Planner(seed: seed)
         swings = SwingDetector(threshold: settings.swingSpeed)
         near = settings.layout.nearSlots
+        hiit = settings.mode == .hiit && !measuring
+        ballsPerRound = settings.ballsPerRound
+        roundsPlanned = max(1, settings.rounds)
         updateLights()
     }
 
@@ -119,9 +141,18 @@ public struct DrillMachine: Sendable {
 
     public var isActive: Bool {
         switch phase {
-        case .countdown, .running, .paused: return true
+        case .countdown, .running, .rest, .paused: return true
         case .idle, .finished: return false
         }
+    }
+
+    /// HIIT, resting (paused in a rest too).
+    public var resting: Bool { phase == .rest || (phase == .paused && pausedFrom == .rest) }
+
+    /// HIIT: seconds of work left in the round, the ball in play included.
+    public var workLeft: Double? {
+        guard hiit, let bt = ballTime else { return nil }
+        return max(0, Double(ballsPerRound - inRound) * settings.interval - bt)
     }
 
     /// Seconds into the ball in play.
@@ -143,20 +174,26 @@ public struct DrillMachine: Sendable {
         tracker.reset()
         swings.reset()
         pendingSwing = nil
+        round = 0
+        inRound = 0
+        restLeft = 0
+        rounds = []
+        pausedFrom = nil
         lastTick = t
         phase = .countdown(DrillMachine.countdownTime)
         updateLights()
     }
 
     public mutating func pause(at t: Double) {
-        guard phase == .running else { return }
+        guard phase == .running || phase == .rest else { return }
+        pausedFrom = phase
         phase = .paused
         updateLights()
     }
 
     public mutating func resume(at t: Double) {
         guard phase == .paused else { return }
-        phase = .running
+        phase = pausedFrom ?? .running
         lastTick = t
         offset = t - clock
         pendingSwing = nil
@@ -194,12 +231,26 @@ public struct DrillMachine: Sendable {
             } else {
                 phase = .running
                 offset = t - clock
+                if hiit { events += startRound() }
                 events += newBall()
             }
         case .running:
             clock += dt
             offset = t - clock
             events += advance(now: t)
+        case .rest:
+            clock += dt
+            offset = t - clock
+            let before = restLeft
+            restLeft -= dt
+            if restLeft <= 0 {
+                restLeft = 0
+                phase = .running
+                events += startRound()
+                events += newBall()
+            } else if restLeft < 3, before.rounded(.down) != restLeft.rounded(.down) {
+                events.append(.cue)
+            }
         case .idle, .paused, .finished:
             break
         }
@@ -249,6 +300,21 @@ public struct DrillMachine: Sendable {
             if tracking, b.judgement == nil { events += judge(&b, at: t, swung: false) }
             ball = b
             balls += 1
+            if hiit {
+                if round >= 1, round <= rounds.count { rounds[round - 1].balls += 1 }
+                inRound += 1
+                if inRound < ballsPerRound { return events + newBall() }
+                ball = nil
+                if round >= roundsPlanned {
+                    phase = .finished
+                    events.append(.finished)
+                    return events
+                }
+                phase = .rest
+                restLeft = settings.rest
+                events.append(.rest(round))
+                return events
+            }
             if settings.ballsPerSet > 0, balls >= settings.ballsPerSet {
                 phase = .finished
                 ball = nil
@@ -269,9 +335,20 @@ public struct DrillMachine: Sendable {
         b.judgement = j
         if measuring, let p = p { calibrator.add(position: p, shot: b.shot) }
         stats.add(j)
+        if hiit, round >= 1, round <= rounds.count {
+            rounds[round - 1].reps += 1
+            if j.good { rounds[round - 1].good += 1 }
+        }
         recent.append(j)
         if recent.count > 10 { recent.removeFirst(recent.count - 10) }
         return [.judged(j)]
+    }
+
+    private mutating func startRound() -> [DrillEvent] {
+        round += 1
+        inRound = 0
+        rounds.append(RoundStats())
+        return [.work(round)]
     }
 
     private mutating func newBall() -> [DrillEvent] {
@@ -318,13 +395,19 @@ public struct DrillMachine: Sendable {
                 l[b.target.id] = .target
             }
         }
+        // The last three seconds of a rest: every pod flashes white, once a second.
+        if phase == .rest, restLeft < 3, restLeft.truncatingRemainder(dividingBy: 1) > 0.5 {
+            for s in settings.layout.slots { l[s.id] = .cue }
+        }
         lights = l
     }
 
     /// The set, for Activity (nil before the first ball ended).
     public func record(date: Date) -> SessionRecord? {
         guard balls > 0 || stats.reps > 0 else { return nil }
+        let h = hiit ? HIITRecord(work: settings.work, rest: settings.rest, perRound: ballsPerRound, roundsPlanned: roundsPlanned,
+                                  rounds: rounds) : nil
         return SessionRecord(date: date, duration: clock, layout: settings.layout, interval: settings.interval, balls: balls,
-                             tracked: tracking, stats: stats)
+                             tracked: tracking, stats: stats, hiit: h)
     }
 }

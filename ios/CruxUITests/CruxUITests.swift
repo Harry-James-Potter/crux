@@ -74,6 +74,44 @@ final class CruxUITests: XCTestCase {
         }
     }
 
+    func testHIIT() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-HIIT"]
+        app.launch()
+        let start = app.buttons["start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        keep(app, "hiit-1-drill")
+        start.tap()
+        sleep(7)
+        keep(app, "hiit-2-work")
+        sleep(7)
+        keep(app, "hiit-3-rest")
+        sleep(2)
+        keep(app, "hiit-4-rest-end")
+        sleep(5)
+        keep(app, "hiit-5-round2")
+        let end = app.buttons["End set"].firstMatch
+        if end.waitForExistence(timeout: 5) {
+            end.tap()
+            let confirm = app.alerts.firstMatch.buttons["End set"]
+            if confirm.waitForExistence(timeout: 5) { confirm.tap() }
+        }
+        sleep(1)
+        keep(app, "hiit-6-done")
+        let done = app.buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 5) { done.tap() }
+        let activity = app.tabBars.buttons["Activity"]
+        if activity.waitForExistence(timeout: 5) {
+            activity.tap()
+            let row = app.cells.firstMatch
+            if row.waitForExistence(timeout: 5) {
+                row.tap()
+                sleep(1)
+                keep(app, "hiit-7-detail")
+            }
+        }
+    }
+
     func testDarkSet() {
         let app = XCUIApplication()
         app.launchArguments = ["-UITesting", "-Dark"]

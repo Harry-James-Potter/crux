@@ -20,6 +20,24 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(old.judgeAt, .swing)
         let empty = try JSONDecoder().decode(DrillSettings.self, from: Data("{}".utf8))
         XCTAssertEqual(empty, DrillSettings())
+        XCTAssertEqual(old.mode, .set)
+        XCTAssertEqual(old.rounds, 8)
+    }
+
+    func testHIITSettings() throws {
+        var s = DrillSettings()
+        XCTAssertEqual(s.ballsPerRound, 24)
+        XCTAssertEqual(s.hiitLength, 8 * 24 * 1.25 + 7 * 15, accuracy: 1e-9)
+        s.interval = 1.5
+        s.work = 20
+        XCTAssertEqual(s.ballsPerRound, 13)
+        s.mode = .hiit
+        let back = try JSONDecoder().decode(DrillSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back, s)
+        let wild = try JSONDecoder().decode(DrillSettings.self, from: Data(#"{"work":1,"rounds":0,"rest":-3}"#.utf8))
+        XCTAssertEqual(wild.work, 5)
+        XCTAssertEqual(wild.rounds, 1)
+        XCTAssertEqual(wild.rest, 0)
     }
 
     func testWords() {
@@ -93,14 +111,23 @@ final class SettingsTests: XCTestCase {
         let csv = SessionRecord.csv([r, r])
         let lines = csv.split(separator: "\n")
         XCTAssertEqual(lines.count, 3)
-        XCTAssertTrue(lines[0].hasPrefix("date,layout,interval_s"))
+        XCTAssertTrue(lines[0].hasPrefix("date,mode,layout,interval_s"))
         XCTAssertEqual(lines[0].split(separator: ",", omittingEmptySubsequences: false).count,
                        lines[1].split(separator: ",", omittingEmptySubsequences: false).count)
-        XCTAssertTrue(lines[1].hasPrefix("1970-01-01T00:00:00Z,six,1.25,3,3,1,33.3,0.75,late,"))
+        XCTAssertTrue(lines[1].hasPrefix("1970-01-01T00:00:00Z,set,six,1.25,3,3,1,33.3,0.75,late,"))
         XCTAssertTrue(lines[1].hasSuffix(",61"))
 
         let json = try? JSONEncoder().encode(r)
         XCTAssertEqual(json.flatMap { try? JSONDecoder().decode(SessionRecord.self, from: $0) }, r)
+
+        var h = r
+        h.hiit = HIITRecord(work: 30, rest: 15, perRound: 24, roundsPlanned: 8, rounds: [RoundStats(reps: 24, good: 20, balls: 24)])
+        let hline = SessionRecord.csv([h]).split(separator: "\n")[1]
+        XCTAssertTrue(hline.hasPrefix("1970-01-01T00:00:00Z,hiit,six,"))
+        XCTAssertTrue(hline.hasSuffix(",1,61"))
+        XCTAssertEqual(h.hiit?.rounds.first?.goodRate ?? 0, 20.0 / 24, accuracy: 1e-9)
+        // Saved before HIIT: no rounds.
+        XCTAssertNil(try JSONDecoder().decode(SessionRecord.self, from: JSONEncoder().encode(r)).hiit)
     }
 
     func testPodColours() {

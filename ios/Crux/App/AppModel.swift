@@ -1,4 +1,3 @@
-import AudioToolbox
 import CruxKit
 import Foundation
 import Observation
@@ -36,6 +35,7 @@ final class AppModel {
     let pods = PodCentral()
     let camera = CameraService()
     let engine = DrillEngine()
+    let tones = Tones()
 
     @ObservationIgnored private var homography: Homography? = nil
     @ObservationIgnored private var cameraForSession = false
@@ -53,7 +53,14 @@ final class AppModel {
         let d = UserDefaults.standard
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-UITesting") {
-            settings = DrillSettings()
+            var s = DrillSettings()
+            if args.contains("-HIIT") {
+                s.mode = .hiit
+                s.work = 10
+                s.rest = 6
+                s.rounds = 3
+            }
+            settings = s
             placement = Placement()
             marks = TableMarks()
             appearance = args.contains("-Dark") ? .dark : .light
@@ -286,7 +293,7 @@ final class AppModel {
             return
         }
         switch engine.machine.phase {
-        case .running:
+        case .running, .rest:
             engine.pause()
         case .paused:
             engine.resume()
@@ -319,7 +326,13 @@ final class AppModel {
         for e in events {
             switch e {
             case .locked:
-                if settings.lockSound { AudioServicesPlaySystemSound(1057) }
+                if settings.lockSound, !testing { tones.lock() }
+            case .work:
+                if settings.hiitSounds, !testing { tones.work() }
+            case .rest:
+                if settings.hiitSounds, !testing { tones.rest() }
+            case .cue:
+                if settings.hiitSounds, !testing { tones.tick() }
             case .finished:
                 if !measuring, let r = engine.machine.record(date: Date()) {
                     sessions.insert(r, at: 0)

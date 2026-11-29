@@ -13,7 +13,7 @@ struct PodsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Picker("TableLayout", selection: $model.settings.layout) {
+                    Picker("Layout", selection: $model.settings.layout) {
                         ForEach(TableLayout.allCases) { l in
                             Text(l.title).tag(l)
                         }
