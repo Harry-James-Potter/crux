@@ -1,0 +1,47 @@
+# Crux: notes for Claude
+
+Crux is an iPhone and iPad app for a table tennis footwork drill with BlazePod lights and the camera: each ball lights a
+pod on the far half (where it comes from) and one on yours (where it bounces); the camera follows the player and a tracker
+light moves from pod to pod; the player brings it onto the target before the swing, and each ball is judged. The app is
+called Crux; the pods keep their name, BlazePod. It follows Orion's design (the owner's other app) with a teal accent.
+
+## Hard rules
+
+- Never write to the pods' firmware update (Nordic's buttonless DFU, `8E400001-F315-4F60-9FB8-838830DAEA50`), from the
+  app, tests or tools, and never start a firmware update. Writes are built by `PodProtocol` only (the unlock and the
+  colour), `PodProtocol.validate` checks every write, and `PodProtocolTests.testFirmwareUpdateCanNeverBeWritten` proves
+  the rest can't go out. Discover only the UART, colour and tap services.
+- No personal data (email addresses, real names) in code, commits, logs or fixtures. Pod identifiers in examples are made
+  up.
+
+## Where things are
+
+- `CruxKit/` (Swift package, no UI, builds on Linux): `Geometry.swift` (points, the picture-to-table homography),
+  `Table.swift` (the table, the two layouts and their spots, which pod is on which spot), `Shot.swift` (a ball: contact
+  point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
+  `DrillMachine.swift` (a set: lights, judging, counts, on a clock you give it), `Settings.swift` (settings, words,
+  the planner, the stance calibrator), `Lights.swift` (what pods show, stats, records and CSV), `PodProtocol.swift`
+  (the pods' Bluetooth messages), `SimulatedPlayer.swift` (the demo player, also used by the tests).
+- `ios/` (the app): `project.yml` (XcodeGen; `Crux.xcodeproj` is generated, not committed), `Config/Crux.xcconfig`
+  (bundle id, team; `Local.xcconfig` overrides it and isn't committed), `Crux/App` (`CruxApp`, `AppModel`),
+  `Crux/Pods` (`PodCentral`: Core Bluetooth), `Crux/Camera` (`CameraService`: capture and Vision's body pose,
+  `CameraPreview`), `Crux/Drill` (`DrillEngine`: the set on a 60 Hz clock), `Crux/Views`, `Crux/Resources`.
+- `design/icon.py` draws the app icon into the asset catalog. `docs/PROTOCOL.md`: the pods' protocol.
+
+## Working on it
+
+- `swift test` in `CruxKit/` runs on Linux too; use it first. CI tests CruxKit on Linux on every push, and builds the
+  app for the simulator when the commit message has `[ios]`.
+- The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias
+  8 cm and hold 6 cm, tolerance 10 cm); keep `ShotTests`' reference values when changing it.
+- Swift 5 language mode, minimal concurrency checking, iOS 17. Classes aren't `@MainActor`: Core Bluetooth runs on the
+  main queue and camera results are passed to the main queue.
+
+## Look and words
+
+- iOS 26 design (Liquid Glass), system font. The CRUX wordmark is Futura Medium in capitals spaced 0.42 em.
+- Light by default; Settings › Appearance chooses Light, Dark or Automatic. Teal `#00827C` (`#4DA8A3` as a tint in Dark)
+  is the one accent: the tint of every control and the fill of primary actions (`ProminentButtonStyle`). The table is
+  black on the floor (`#EEF1F5` light, `#161D2A` dark). Pod colours on screen: from blue, target yellow, almost orange,
+  locked and good green, tracker magenta, miss red.
+- Plain, short words in sentence case; buttons say what they do. Dynamic Type, a VoiceOver label on every control.

@@ -1,0 +1,60 @@
+# Crux
+
+A footwork drill for table tennis with BlazePod lights and the iPhone's camera.
+
+Each ball lights two pods: where it comes from on the far half (blue) and where it bounces on yours (yellow). The phone
+on its tripod behind the far end watches where you stand, and a third light, the **tracker** (magenta), follows you from
+pod to pod: it lights the pod whose hitting spot is nearest to you. Bring the tracker onto the target before you swing:
+the target turns orange when the tracker reaches it, green when you stand where a topspin is played from. At your swing
+the ball is judged and the target shows green (good) or red (missed: too close, too far, late, still moving…).
+
+Two layouts:
+
+- **6 + 6**: on each half, deep backhand, two at the elbow and deep forehand along the end line, and one on each side
+  line. The ball goes from the far pod to yours.
+- **12 on my side**: six along your end line and six halfway, the outer two on the side lines. The ball comes from the
+  opponent's middle.
+
+Backhand and elbow balls are played with a pivot forehand, or a backhand (Settings › Pivot on backhand).
+
+## Setting up
+
+1. **Pods**: Drill › Pods (or the pods chip). The pods nearby connect; tap **Place pods**, then tap each pod on the table
+   when its spot is ringed on the drawing. Crux remembers the spots and reconnects those pods on its own.
+2. **Camera**: put the phone upright on the tripod about 2 m behind the far end and 1.8 m high, tilted down so it sees the
+   whole table and you behind it. In Camera, tap the table's corners in order: your end left, your end right, far end
+   right, far end left.
+3. **Start drill**, or tap any pod. A tap on a pod pauses; another resumes.
+
+Without the camera marked, the pods light as they always have (lights only). The **demo player** (Settings) moves on
+screen instead of you, to try Crux without pods or camera.
+
+**Measure my stance** (Drill › More): play a set where you stand as you would to hit; Crux learns how far beside and
+behind the ball you stand for each stroke, and judges from that.
+
+## Building
+
+On a Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
+
+```sh
+cd ios
+echo 'CRUX_TEAM = YOURTEAMID' > Config/Local.xcconfig   # your Apple Developer team, and CRUX_BUNDLE_ID if you like
+xcodegen generate
+open Crux.xcodeproj
+```
+
+Run it on the iPhone (the simulator has no Bluetooth or camera: the demo player is on there).
+
+`CruxKit/` holds everything that isn't Bluetooth, camera or screen: the table and layouts, the pods' messages, the shot
+geometry, the tracker, judging, the set itself. It builds and tests anywhere Swift runs: `cd CruxKit && swift test`.
+CI runs those tests on Linux on every push, and builds the app for the simulator when the commit message says `[ios]`.
+
+## About the pods
+
+BlazePod's own app isn't involved: Crux talks to the pods over Bluetooth itself, using what
+[sasodoma/blazepod-hacking](https://github.com/sasodoma/blazepod-hacking) and [Snerls/blazepod](https://github.com/Snerls/blazepod)
+found out about their protocol (see [docs/PROTOCOL.md](docs/PROTOCOL.md)). Crux only unlocks a pod, sets its colour and
+listens to its taps: it never touches the firmware update. A firmware update from BlazePod's app could change the
+protocol, so keep the pods as they are while you use Crux.
+
+Crux is a personal project, not made or endorsed by BlazePod. BlazePod is a trademark of its owner.

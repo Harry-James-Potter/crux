@@ -1,0 +1,20 @@
+.DS_Store
+
+# Xcode and Swift Package Manager
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+.build/
+Package.resolved
+
+# Python
+__pycache__/
+
+# Your own build settings (team, bundle identifier)
+ios/Config/Local.xcconfig
+# Generated from ios/project.yml by XcodeGen
+ios/Crux.xcodeproj/
+# CI output
+out/

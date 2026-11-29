@@ -1,0 +1,162 @@
+import Foundation
+
+/// When a ball is judged.
+public enum JudgeMoment: String, Codable, CaseIterable, Sendable {
+    /// At your swing, seen by the camera (no swing: a miss).
+    case swing
+    /// On the beat, at 80% of the time between two balls.
+    case beat
+
+    public var title: String { self == .swing ? "Your swing" : "The beat" }
+}
+
+/// The drill's settings, kept between launches. A setting added later decodes to its default from what was saved before.
+public struct DrillSettings: Equatable, Codable, Sendable {
+    public var layout: Layout = .sixAndSix
+    /// Seconds between two balls.
+    public var interval: Double = 1.25
+    public var rightHanded = true
+    /// Backhand and elbow balls are played with a pivot forehand.
+    public var pivot = true
+    /// How near the hitting spot counts as there (cm).
+    public var tolerance: Double = 10
+    public var judgeAt: JudgeMoment = .swing
+    /// Balls in a set; 0 for no limit.
+    public var ballsPerSet = 30
+    public var lockSound = true
+    public var stances: Stances = .standard
+    /// The wrist's speed that makes a swing (cm/s).
+    public var swingSpeed: Double = 220
+
+    public static let intervals: [Double] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
+    public static let tolerances: [Double] = [6, 8, 10, 12, 15, 20]
+    public static let setLengths = [20, 30, 50, 100, 0]
+
+    public init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case layout, interval, rightHanded, pivot, tolerance, judgeAt, ballsPerSet, lockSound, stances, swingSpeed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = DrillSettings()
+        layout = (try? c.decodeIfPresent(Layout.self, forKey: .layout)) ?? d.layout
+        interval = (try? c.decodeIfPresent(Double.self, forKey: .interval)) ?? d.interval
+        rightHanded = (try? c.decodeIfPresent(Bool.self, forKey: .rightHanded)) ?? d.rightHanded
+        pivot = (try? c.decodeIfPresent(Bool.self, forKey: .pivot)) ?? d.pivot
+        tolerance = (try? c.decodeIfPresent(Double.self, forKey: .tolerance)) ?? d.tolerance
+        judgeAt = (try? c.decodeIfPresent(JudgeMoment.self, forKey: .judgeAt)) ?? d.judgeAt
+        ballsPerSet = (try? c.decodeIfPresent(Int.self, forKey: .ballsPerSet)) ?? d.ballsPerSet
+        lockSound = (try? c.decodeIfPresent(Bool.self, forKey: .lockSound)) ?? d.lockSound
+        stances = (try? c.decodeIfPresent(Stances.self, forKey: .stances)) ?? d.stances
+        swingSpeed = (try? c.decodeIfPresent(Double.self, forKey: .swingSpeed)) ?? d.swingSpeed
+        interval = min(max(interval, 0.6), 5)
+        tolerance = min(max(tolerance, 3), 40)
+        ballsPerSet = max(ballsPerSet, 0)
+    }
+}
+
+/// Words for numbers, in the app's style.
+public enum Words {
+    /// "1.25 s", "1.5 s", "2 s".
+    public static func seconds(_ s: Double) -> String {
+        let r = (s * 100).rounded() / 100
+        if r == r.rounded() { return "\(Int(r)) s" }
+        if (r * 10) == (r * 10).rounded() { return String(format: "%.1f s", r) }
+        return String(format: "%.2f s", r)
+    }
+
+    /// "3:07".
+    public static func clock(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds.rounded(.down)))
+        return String(format: "%ld:%02ld", s / 60, s % 60)
+    }
+
+    public static func percent(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
+
+    public static func centimetres(_ v: Double) -> String { "\(Int(v.rounded())) cm" }
+
+    public static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+
+    public static func setLength(_ n: Int) -> String { n == 0 ? "No limit" : plural(n, "ball") }
+}
+
+/// A random number generator that can start from a seed, so tests and the demo can repeat themselves.
+public struct SplitMix64: RandomNumberGenerator, Sendable {
+    private var state: UInt64
+
+    public init(seed: UInt64) {
+        state = seed
+    }
+
+    public mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+/// Picks each ball: a pod on the far half (6 + 6) and a pod on your half, never the same pod on your half twice in a row.
+public struct Planner: Sendable {
+    private var rng: SplitMix64
+    public private(set) var lastTarget: String?
+
+    public init(seed: UInt64) {
+        rng = SplitMix64(seed: seed)
+    }
+
+    /// `available`: the spots with a pod (nil: every spot). With no pod on the far half, the ball still comes from one of
+    /// its spots (6 + 6) or from the opponent's middle (12 on my side).
+    public mutating func next(layout: Layout, available: Set<String>?) -> (from: Slot?, target: Slot)? {
+        let near = layout.nearSlots
+        var targets = available.map { a in near.filter { a.contains($0.id) } } ?? near
+        if targets.isEmpty { return nil }
+        if targets.count > 1, let last = lastTarget { targets.removeAll { $0.id == last } }
+        guard let target = targets.randomElement(using: &rng) else { return nil }
+        lastTarget = target.id
+        let far = layout.farSlots
+        guard !far.isEmpty else { return (nil, target) }
+        let lit = available.map { a in far.filter { a.contains($0.id) } } ?? far
+        let from = (lit.isEmpty ? far : lit).randomElement(using: &rng)
+        return (from, target)
+    }
+}
+
+/// Learns where you stand for each stroke: the stance at each swing while measuring, then the middle value of each.
+public struct StanceCalibrator: Sendable {
+    public private(set) var forehand: [Stance] = []
+    public private(set) var backhand: [Stance] = []
+
+    public static let needed = 4
+
+    public init() {}
+
+    public mutating func add(position p: Vec2, shot: Shot) {
+        let s = shot.stance(of: p)
+        // Not a stance at all: on the wrong side, or nowhere near the ball.
+        guard s.lateral > -5, s.lateral < 100, s.depth > -20, s.depth < 120 else { return }
+        if shot.stroke == .forehand { forehand.append(s) } else { backhand.append(s) }
+    }
+
+    public func count(_ stroke: Stroke) -> Int { stroke == .forehand ? forehand.count : backhand.count }
+
+    /// The measured stances; a stroke with too few swings keeps `base`'s.
+    public func result(base: Stances) -> Stances {
+        var out = base
+        if let f = StanceCalibrator.middle(forehand) { out.forehand = f }
+        if let b = StanceCalibrator.middle(backhand) { out.backhand = b }
+        return out
+    }
+
+    static func middle(_ list: [Stance]) -> Stance? {
+        guard list.count >= needed else { return nil }
+        func median(_ v: [Double]) -> Double {
+            let s = v.sorted()
+            return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
+        }
+        return Stance(lateral: median(list.map(\.lateral)), depth: median(list.map(\.depth)))
+    }
+}

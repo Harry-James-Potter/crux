@@ -1,0 +1,85 @@
+import XCTest
+@testable import CruxKit
+
+final class TrackingTests: XCTestCase {
+    func testTrackerFollowsYouAndHoldsOn() {
+        var t = Tracker()
+        let spots: [Vec2?] = [Vec2(0, 300), Vec2(50, 300), nil, Vec2(100, 300)]
+        XCTAssertEqual(t.update(position: Vec2(4, 300), spots: spots, target: nil), 0)
+        // Past halfway, but not by enough to switch (6 cm).
+        XCTAssertEqual(t.update(position: Vec2(27, 300), spots: spots, target: nil), 0)
+        XCTAssertEqual(t.update(position: Vec2(28, 300), spots: spots, target: nil), 0)
+        XCTAssertEqual(t.update(position: Vec2(30, 300), spots: spots, target: nil), 1)
+        // A slot without a pod is never lit.
+        XCTAssertEqual(t.update(position: Vec2(75, 300), spots: spots, target: nil), 1)
+        XCTAssertEqual(t.update(position: Vec2(90, 300), spots: spots, target: nil), 3)
+        t.reset()
+        // The target wins a near tie.
+        XCTAssertEqual(t.update(position: Vec2(28, 300), spots: spots, target: 0), 0)
+        XCTAssertNil(t.update(position: Vec2(28, 300), spots: [nil, nil], target: 0))
+    }
+
+    private let shot = Shot(from: Vec2(64, 4.5), to: Vec2(148, 205), onSideLine: true, rightHanded: true, pivot: true,
+                            stances: .standard)!
+
+    private func judge(_ p: Vec2?, speed: Double = 0, onTarget: Bool = true, swung: Bool = true, require: Bool = true) -> Judgement {
+        Judge.judge(shot: shot, position: p, speed: speed, trackerOnTarget: onTarget, tolerance: 10, swung: swung,
+                    requireSwing: require, stances: .standard, lockTime: 0.5)
+    }
+
+    func testJudging() {
+        let ideal = shot.ideal
+        let good = judge(ideal + Vec2(3, -4))
+        XCTAssertTrue(good.good)
+        XCTAssertTrue(good.locked)
+        XCTAssertEqual(good.distance ?? 0, 5, accuracy: 1e-9)
+        XCTAssertEqual(good.lockTime, 0.5)
+        // Forehand, right-handed: you stand to the left of the ball. To its right is the wrong side.
+        XCTAssertEqual(judge(shot.contact + Vec2(10, 15)).misses, [.wrongSide])
+        XCTAssertEqual(judge(ideal + Vec2(25, 0)).misses, [.tooClose])
+        XCTAssertEqual(judge(ideal + Vec2(-25, 0)).misses, [.tooFar])
+        XCTAssertEqual(judge(ideal + Vec2(0, -14)).misses, [.late])
+        XCTAssertEqual(judge(ideal + Vec2(0, 30)).misses, [.tooFarBack])
+        XCTAssertEqual(judge(ideal, speed: 120).misses, [.stillMoving])
+        XCTAssertEqual(judge(ideal, swung: false).misses, [.noSwing])
+        XCTAssertTrue(judge(ideal, swung: false, require: false).good)
+        XCTAssertEqual(judge(nil).misses, [.notSeen])
+        // In the right spot, but the tracker isn't on the target.
+        XCTAssertFalse(judge(ideal, onTarget: false).locked)
+    }
+
+    func testMotionTrack() throws {
+        var m = MotionTrack(smoothing: 1)
+        for i in 0...30 { m.add(Vec2(Double(i) * 2, 300), at: Double(i) / 60) }
+        let p = try XCTUnwrap(m.position(at: 0.5))
+        XCTAssertEqual(p.x, 60, accuracy: 1e-9)
+        XCTAssertEqual(m.speed(at: 0.5), 120, accuracy: 1)
+        XCTAssertNil(m.position(at: 2))
+        // A gap starts again.
+        m.add(Vec2(0, 0), at: 2)
+        XCTAssertEqual(m.samples.count, 1)
+        XCTAssertEqual(m.speed(at: 2), 0)
+    }
+
+    func testSwings() {
+        var d = SwingDetector(threshold: 220)
+        var found: [Double] = []
+        var x = 0.0
+        for i in 0..<120 {
+            let t = Double(i) / 60
+            // Slow drift, then a quick swing around t = 1 s.
+            x += (t > 0.9 && t < 1.1) ? 8 : 0.5
+            if let s = d.add(Vec2(x, 300), at: t) { found.append(s) }
+        }
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found.first ?? 0, 1.0, accuracy: 0.15)
+
+        // Too slow to be a swing.
+        var slow = SwingDetector(threshold: 220)
+        var y = 0.0
+        for i in 0..<120 {
+            y += 2
+            XCTAssertNil(slow.add(Vec2(y, 300), at: Double(i) / 60))
+        }
+    }
+}
