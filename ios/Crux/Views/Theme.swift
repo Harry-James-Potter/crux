@@ -118,6 +118,7 @@ struct ProminentButtonStyle: ButtonStyle {
 /// A secondary action: a full-width capsule of glass.
 struct GlassButtonStyle: ButtonStyle {
     var tint: Color = .primary
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -126,7 +127,7 @@ struct GlassButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 52)
             .padding(.horizontal, 16)
             .glassCapsule()
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
             .contentShape(Capsule())
     }
 }
@@ -168,7 +169,8 @@ struct Tile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            // Explicit colours: inside a menu's label, .secondary would take the tint.
+            Text(title).font(.footnote).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
             Text(value).font(.headline).foregroundStyle(Theme.accent).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

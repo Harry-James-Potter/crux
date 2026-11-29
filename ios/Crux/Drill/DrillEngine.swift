@@ -17,6 +17,7 @@ final class DrillEngine {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var player: SimulatedPlayer?
     @ObservationIgnored private var playerAt = SimulatedPlayer.ready(rightHanded: true)
+    @ObservationIgnored private var lastTick = 0.0
 
     private var now: Double { CACurrentMediaTime() }
 
@@ -27,6 +28,7 @@ final class DrillEngine {
         player = demo ? SimulatedPlayer(level: .average, rightHanded: settings.rightHanded, seed: UInt64.random(in: 1 ... 1_000_000)) : nil
         playerAt = SimulatedPlayer.ready(rightHanded: settings.rightHanded)
         machine.start(at: now)
+        lastTick = now
         onLights?(machine.lights)
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
@@ -40,6 +42,7 @@ final class DrillEngine {
 
     func resume() {
         machine.resume(at: now)
+        lastTick = now
         onLights?(machine.lights)
     }
 
@@ -64,10 +67,18 @@ final class DrillEngine {
     private func tick() {
         let t = now
         if demo, machine.isRunning, machine.ball != nil, let p = player, let bt = machine.ballTime {
-            let hips = p.hips(at: bt)
-            playerAt = hips
-            machine.see(Pose(time: t, hips: hips, wrist: p.wrist(at: bt)))
+            // The demo player moves at 60 frames a second even when a tick comes late (the machine's clock moves 0.1 s
+            // at most per tick), so a swing isn't lost in a gap.
+            let span = min(max(t - lastTick, 1.0 / 60), 0.1)
+            let steps = max(1, Int((span * 60).rounded()))
+            for i in 1...steps {
+                let f = Double(i) / Double(steps)
+                let hips = p.hips(at: bt + span * f)
+                playerAt = hips
+                machine.see(Pose(time: t - span + span * f, hips: hips, wrist: p.wrist(at: bt + span * f)))
+            }
         }
+        lastTick = t
         let before = machine.lights
         let events = machine.tick(at: t)
         for e in events {

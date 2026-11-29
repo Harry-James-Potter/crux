@@ -1,5 +1,6 @@
 import CruxKit
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -79,11 +80,12 @@ struct SettingsView: View {
     }
 
     private func row(_ title: String, _ value: String) -> some View {
+        // Explicit colours: in a form, a button's label would take the tint.
         HStack {
-            Text(title).foregroundStyle(.primary)
+            Text(title).foregroundStyle(Color(uiColor: .label))
             Spacer()
-            Text(value).foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            Text(value).foregroundStyle(Color(uiColor: .secondaryLabel))
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(uiColor: .tertiaryLabel))
         }
     }
 

@@ -1,5 +1,6 @@
 import CruxKit
 import SwiftUI
+import UIKit
 
 /// Three tabs: Drill, Activity, Settings. The pods and the camera open as sheets; a set fills the screen.
 struct RootView: View {
@@ -39,7 +40,7 @@ struct StatusLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 8, height: 8)
-            Text(text).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(Color(uiColor: .label))
         }
     }
 }
