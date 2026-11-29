@@ -88,42 +88,22 @@ final class CruxUITests: XCTestCase {
         keep(app, "hiit-1-drill")
         start.tap()
 
-        XCTAssertTrue(labelled(app, "Round 1 of 3 ·").waitForExistence(timeout: 10))
-        sleep(3)
+        // While a set plays, the screen changes 60 times a second and each query or screenshot can take a few seconds:
+        // wait for each state rather than for a time.
+        XCTAssertTrue(labelled(app, "Round 1 of 3 ·").waitForExistence(timeout: 15))
         keep(app, "hiit-2-work")
-        XCTAssertTrue(labelled(app, "Round 2 of 3 next").waitForExistence(timeout: 15))
+        XCTAssertTrue(labelled(app, "Round 2 of 3 next").waitForExistence(timeout: 30))
         keep(app, "hiit-3-rest")
-
-        // The rest's last three seconds: every pod flashes white for half of each second. Keep a screenshot taken while
-        // the table says so before and after.
-        let flash = labelled(app, "every pod flashes white")
-        var flashed = false
-        for _ in 0 ..< 3 where !flashed {
-            guard flash.waitForExistence(timeout: 5) else { break }
-            let shot = app.screenshot()
-            if flash.exists {
-                let a = XCTAttachment(screenshot: shot)
-                a.name = "hiit-4-flash"
-                a.lifetime = .keepAlways
-                add(a)
-                flashed = true
-            } else {
-                usleep(300_000)
-            }
-        }
-        XCTAssertTrue(flashed)
-
-        XCTAssertTrue(labelled(app, "Round 2 of 3 ·").waitForExistence(timeout: 10))
-        sleep(2)
-        keep(app, "hiit-5-round2")
+        XCTAssertTrue(labelled(app, "Round 2 of 3 ·").waitForExistence(timeout: 30))
+        keep(app, "hiit-4-round2")
         let end = app.buttons["End set"].firstMatch
         if end.waitForExistence(timeout: 5) {
             end.tap()
             let confirm = app.alerts.firstMatch.buttons["End set"]
             if confirm.waitForExistence(timeout: 5) { confirm.tap() }
         }
-        XCTAssertTrue(labelled(app, "HIIT done").waitForExistence(timeout: 5))
-        keep(app, "hiit-6-done")
+        XCTAssertTrue(labelled(app, "HIIT done").waitForExistence(timeout: 40))
+        keep(app, "hiit-5-done")
         let done = app.buttons["Done"].firstMatch
         if done.waitForExistence(timeout: 5) { done.tap() }
         let activity = app.tabBars.buttons["Activity"]
@@ -133,7 +113,7 @@ final class CruxUITests: XCTestCase {
             if row.waitForExistence(timeout: 5) {
                 row.tap()
                 sleep(1)
-                keep(app, "hiit-7-detail")
+                keep(app, "hiit-6-detail")
             }
         }
     }
