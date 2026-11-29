@@ -267,6 +267,7 @@ struct SessionView: View {
     }
 
     private func tableLabel(_ m: DrillMachine) -> String {
+        if m.phase == .rest { return m.lights.values.contains(.cue) ? "Rest, every pod flashes white" : "Rest, the pods are off" }
         guard let b = m.ball, m.isRunning else { return "The table from above" }
         return "Ball from \(b.from?.name.lowercased() ?? "the middle") to \(b.target.name.lowercased()): \(b.shot.place.lowercased())"
     }

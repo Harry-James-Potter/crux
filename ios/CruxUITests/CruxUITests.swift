@@ -74,6 +74,11 @@ final class CruxUITests: XCTestCase {
         }
     }
 
+    /// An element (or a group of them) whose label contains the text.
+    private func labelled(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
     func testHIIT() {
         let app = XCUIApplication()
         app.launchArguments = ["-UITesting", "-HIIT"]
@@ -82,13 +87,34 @@ final class CruxUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         keep(app, "hiit-1-drill")
         start.tap()
-        sleep(7)
+
+        XCTAssertTrue(labelled(app, "Round 1 of 3 ·").waitForExistence(timeout: 10))
+        sleep(3)
         keep(app, "hiit-2-work")
-        sleep(7)
+        XCTAssertTrue(labelled(app, "Round 2 of 3 next").waitForExistence(timeout: 15))
         keep(app, "hiit-3-rest")
+
+        // The rest's last three seconds: every pod flashes white for half of each second. Keep a screenshot taken while
+        // the table says so before and after.
+        let flash = labelled(app, "every pod flashes white")
+        var flashed = false
+        for _ in 0 ..< 3 where !flashed {
+            guard flash.waitForExistence(timeout: 5) else { break }
+            let shot = app.screenshot()
+            if flash.exists {
+                let a = XCTAttachment(screenshot: shot)
+                a.name = "hiit-4-flash"
+                a.lifetime = .keepAlways
+                add(a)
+                flashed = true
+            } else {
+                usleep(300_000)
+            }
+        }
+        XCTAssertTrue(flashed)
+
+        XCTAssertTrue(labelled(app, "Round 2 of 3 ·").waitForExistence(timeout: 10))
         sleep(2)
-        keep(app, "hiit-4-rest-end")
-        sleep(5)
         keep(app, "hiit-5-round2")
         let end = app.buttons["End set"].firstMatch
         if end.waitForExistence(timeout: 5) {
@@ -96,7 +122,7 @@ final class CruxUITests: XCTestCase {
             let confirm = app.alerts.firstMatch.buttons["End set"]
             if confirm.waitForExistence(timeout: 5) { confirm.tap() }
         }
-        sleep(1)
+        XCTAssertTrue(labelled(app, "HIIT done").waitForExistence(timeout: 5))
         keep(app, "hiit-6-done")
         let done = app.buttons["Done"].firstMatch
         if done.waitForExistence(timeout: 5) { done.tap() }
