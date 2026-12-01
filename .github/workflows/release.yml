@@ -1,0 +1,250 @@
+name: Release to TestFlight
+
+# Builds Crux, signs it for the App Store and uploads it to App Store Connect, where it appears in TestFlight once Apple
+# has processed it. No registered device is needed: tools/release/asc.py makes a distribution certificate and an App Store
+# profile for the build with the API key, and removes them afterwards.
+#
+# A build goes to TestFlight's internal testers (never public) when:
+#   - CI passes on a pushed commit whose message says [testflight];
+#   - it's run by hand: Actions › Release to TestFlight › Run workflow;
+#   - a tag such as v1.0.0 is pushed.
+# Its "What to Test" in TestFlight says which commit it's from and what changed.
+#
+# This repository is public, and so are its logs: the account holder's name (in signing identities) and the team ID are
+# kept out of them, and nothing from the build is published.
+#
+# Repository secrets (Settings › Secrets and variables › Actions), see docs/RELEASING.md:
+#   CRUX_BUNDLE_ID   the app's bundle identifier, as in its App Store Connect record
+#   ASC_KEY_ID       an App Store Connect API team key with the Admin role (Users and Access › Integrations)
+#   ASC_ISSUER_ID    the key's issuer ID
+#   ASC_KEY_P8       the key file's contents (AuthKey_XXXX.p8), as text
+#   APPLE_TEAM_ID    optional: your team ID, otherwise read from the signing certificate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version shown on the App Store (leave empty to keep the one in ios/Config/Crux.xcconfig)
+        required: false
+  push:
+    tags: ['v*']
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  testflight:
+    name: Build, sign and upload to TestFlight
+    # After CI: only for a commit pushed to this repository that asks for a build.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       contains(github.event.workflow_run.head_commit.message, '[testflight]'))
+    # GitHub's Xcode 27 image (App Store uploads need the iOS 27 SDK from April 2027), or a Mac of yours that the
+    # repository variable MAC_RUNNER names.
+    runs-on: ${{ vars.MAC_RUNNER || 'xcode-27' }}
+    timeout-minutes: 60
+    outputs:
+      build: ${{ steps.ids.outputs.build }}
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      CRUX_BUNDLE_ID: ${{ secrets.CRUX_BUNDLE_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - name: Check the secrets
+        id: ids
+        run: |
+          missing=""
+          for v in CRUX_BUNDLE_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do [ -n "${!v}" ] || missing="$missing $v"; done
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing. See docs/RELEASING.md."; exit 1; fi
+          # Everything the signing needs lives here, and goes at the end.
+          echo "SIGNING=$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
+          # The build number: when it was made, in UTC (20261201.2215), so it always goes up.
+          build=$(date -u +%Y%m%d.%H%M)
+          echo "CRUX_BUILD=$build" >> "$GITHUB_ENV"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Build $build, from $BRANCH at ${COMMIT:0:7}."
+
+      - name: Xcode and XcodeGen
+        run: |
+          # GitHub's image has several Xcodes: its newest Xcode 27, for this job only (no sudo).
+          xc=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xc" ]; then echo "DEVELOPER_DIR=$xc/Contents/Developer" >> "$GITHUB_ENV"; export DEVELOPER_DIR="$xc/Contents/Developer"; fi
+          xcodebuild -version
+          major=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
+          if [ "${major:-0}" -lt 27 ]; then echo "::warning::Xcode $major: from April 2027, App Store Connect takes only builds made with Xcode 27 or later."; fi
+          for d in /opt/homebrew/bin /usr/local/bin; do
+            case ":$PATH:" in *":$d:"*) ;; *) if [ -d "$d" ]; then echo "$d" >> "$GITHUB_PATH"; PATH="$d:$PATH"; fi ;; esac
+          done
+          command -v xcodegen >/dev/null || brew install xcodegen >/dev/null
+
+      - name: Generate the project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Test CruxKit
+        working-directory: CruxKit
+        run: swift test
+
+      - name: Signing certificate and profile for this build
+        run: |
+          set -eo pipefail
+          mkdir -p "$SIGNING" && chmod 700 "$SIGNING"
+          export ASC_KEY_PATH="$SIGNING/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH" && chmod 600 "$ASC_KEY_PATH"
+          python3 tools/release/asc.py prepare --out "$SIGNING" --label "$CRUX_BUILD"
+
+          # The team: the secret if there is one, otherwise the certificate's.
+          team="$APPLE_TEAM_ID"
+          if [ -z "$team" ]; then team=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("team", ""))' "$SIGNING/release.json"); fi
+          if [ -z "$team" ]; then echo "::error::The certificate doesn't say which team it's for: add the APPLE_TEAM_ID secret (Membership details)."; exit 1; fi
+          echo "::add-mask::$team"
+          echo "TEAM_ID=$team" >> "$GITHUB_ENV"
+
+          # The certificate and its key, in a keychain of their own.
+          p12pass=$(uuidgen); kcpass=$(uuidgen); kc="$SIGNING/release.keychain-db"
+          openssl x509 -inform DER -in "$SIGNING/dist.cer" -out "$SIGNING/dist.pem"
+          openssl pkcs12 -export -inkey "$SIGNING/dist.key" -in "$SIGNING/dist.pem" -out "$SIGNING/dist.p12" -passout "pass:$p12pass" \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+          security create-keychain -p "$kcpass" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpass" "$kc"
+          security import "$SIGNING/dist.p12" -P "$p12pass" -A -t cert -f pkcs12 -k "$kc"
+          # Apple's intermediate certificate that issued it, so the identity is valid for signing.
+          issuer=$(openssl x509 -inform DER -in "$SIGNING/dist.cer" -noout -text | sed -n 's/.*CA Issuers - URI:\(http[^ ]*\).*/\1/p' | head -1)
+          for url in $issuer https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer; do
+            curl -fsSL "$url" -o "$SIGNING/issuer.cer" && security import "$SIGNING/issuer.cer" -k "$kc" >/dev/null 2>&1 || true
+          done
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" >/dev/null
+          # Searched first, ahead of the keychains already searched, which stay.
+          others=()
+          while IFS= read -r k; do
+            k=$(printf '%s' "$k" | sed -E 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
+            if [ -n "$k" ] && [ -e "$k" ]; then others+=("$k"); fi
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$kc" "${others[@]}"
+          valid=$(security find-identity -v -p codesigning "$kc" | grep -c "Apple Distribution" || true)
+          echo "Distribution identities ready to sign: $valid"
+          if [ "$valid" -lt 1 ]; then echo "::error::The distribution certificate can't sign: its issuer couldn't be found."; exit 1; fi
+
+          # The profile, where Xcode looks for profiles.
+          read -r uuid name < <(python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s["profile_uuid"], s["profile_name"])' "$SIGNING/release.json")
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d" && cp "$SIGNING/profile.mobileprovision" "$d/$uuid.mobileprovision"
+          done
+          echo "CRUX_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+          echo "CRUX_PROFILE_NAME=$name" >> "$GITHUB_ENV"
+
+      - name: Archive
+        run: |
+          # The account holder's name, in signing identities, stays out of the log.
+          mask() { sed -E 's/(Apple (Distribution|Development)): [^"(]*/\1: •••• /g'; }
+          version_setting=""
+          if [ -n "$VERSION" ]; then version_setting="CRUX_VERSION=$VERSION"; fi
+          # Signed by hand, with this build's certificate and profile; built from scratch.
+          if ! xcodebuild archive -project ios/Crux.xcodeproj -scheme Crux -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$SIGNING/Crux.xcarchive" -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CRUX_TEAM="$TEAM_ID" CRUX_BUNDLE_ID="$CRUX_BUNDLE_ID" CRUX_BUILD="$CRUX_BUILD" $version_setting \
+            CRUX_PROFILE="$CRUX_PROFILE_NAME" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $CRUX_KEYCHAIN" > "$SIGNING/archive.log" 2>&1; then
+            grep -E "error:|[Ss]igning|[Pp]rovisioning" "$SIGNING/archive.log" | mask | head -60
+            echo "..."; tail -40 "$SIGNING/archive.log" | mask
+            exit 1
+          fi
+          tail -5 "$SIGNING/archive.log" | mask
+
+      - name: Upload to App Store Connect
+        run: |
+          mask() { sed -E 's/(Apple (Distribution|Development)): [^"(]*/\1: •••• /g'; }
+          cat > "$SIGNING/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>$CRUX_BUNDLE_ID</key><string>$CRUX_PROFILE_NAME</string></dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+          if ! xcodebuild -exportArchive -archivePath "$SIGNING/Crux.xcarchive" -exportOptionsPlist "$SIGNING/ExportOptions.plist" \
+            -exportPath "$SIGNING/export" -allowProvisioningUpdates -authenticationKeyPath "$SIGNING/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$SIGNING/upload.log" 2>&1; then
+            grep -E "error|Error|ITMS-" "$SIGNING/upload.log" | mask | head -60
+            echo "..."; tail -40 "$SIGNING/upload.log" | mask
+            exit 1
+          fi
+          tail -5 "$SIGNING/upload.log" | mask
+          echo "Uploaded build $CRUX_BUILD. It shows in App Store Connect › TestFlight once Apple has processed it."
+
+      - name: Remove the build's certificate and profile
+        if: always()
+        run: |
+          if [ -z "$SIGNING" ] || [ ! -d "$SIGNING" ]; then exit 0; fi
+          security delete-keychain "$SIGNING/release.keychain-db" 2>/dev/null || true
+          status=0
+          if [ -f "$SIGNING/release.json" ]; then
+            uuid=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("profile_uuid", ""))' "$SIGNING/release.json" 2>/dev/null || true)
+            if [ -n "$uuid" ]; then
+              rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision" \
+                "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$uuid.mobileprovision"
+            fi
+            ASC_KEY_PATH="$SIGNING/AuthKey_$ASC_KEY_ID.p8" python3 tools/release/asc.py cleanup --out "$SIGNING" || status=$?
+          fi
+          rm -rf "$SIGNING" "$RUNNER_TEMP/DerivedData"
+          exit $status
+
+  notes:
+    name: What to Test in TestFlight
+    needs: testflight
+    runs-on: ubuntu-latest  # waiting for Apple to process the build costs far less here than on macOS
+    timeout-minutes: 40
+    env:
+      CRUX_BUNDLE_ID: ${{ secrets.CRUX_BUNDLE_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      BUILD: ${{ needs.testflight.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 30
+
+      - name: Write what to test
+        run: |
+          set -o pipefail
+          notes="$RUNNER_TEMP/notes.txt"
+          echo "Build from $BRANCH (${COMMIT:0:7})." > "$notes"
+          { echo; echo "Latest changes:"; } >> "$notes"
+          git log -n 8 --no-merges --format='%s' | sed -E 's/ *\[(ios|testflight)\]//g; s/^/- /' >> "$notes"
+          cat "$notes"
+          key="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$key" && chmod 600 "$key"
+          # The notes help, but the build is in TestFlight either way: a failure here only warns.
+          ASC_KEY_PATH="$key" python3 tools/release/asc.py notes --build "$BUILD" --text-file "$notes" --wait 1800 \
+            || echo "::warning::TestFlight didn't take what to test for build $BUILD; the build itself is fine."
+          rm -f "$key"

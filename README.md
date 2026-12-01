@@ -56,6 +56,9 @@ Run it on the iPhone (the simulator has no Bluetooth or camera: the demo player 
 geometry, the tracker, judging, the set itself. It builds and tests anywhere Swift runs: `cd CruxKit && swift test`.
 CI runs those tests on Linux on every push, and builds the app for the simulator when the commit message says `[ios]`.
 
+A commit whose message says `[testflight]` goes to TestFlight once CI passes: GitHub builds it, signs it with the App
+Store Connect API key and uploads it. Setting that up, once: [docs/RELEASING.md](docs/RELEASING.md).
+
 ## About the pods
 
 BlazePod's own app isn't involved: Crux talks to the pods over Bluetooth itself, using what

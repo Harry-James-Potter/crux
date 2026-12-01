@@ -27,11 +27,16 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
   `Crux/Pods` (`PodCentral`: Core Bluetooth), `Crux/Camera` (`CameraService`: capture and Vision's body pose,
   `CameraPreview`), `Crux/Drill` (`DrillEngine`: the set on a 60 Hz clock; `Tones`: the lock and HIIT's sounds), `Crux/Views`, `Crux/Resources`.
 - `design/icon.py` draws the app icon into the asset catalog. `docs/PROTOCOL.md`: the pods' protocol.
+- `.github/workflows/release.yml` sends a build to TestFlight; `tools/release/asc.py` makes and removes its signing
+  certificate and profile through the App Store Connect API (`test_asc.py` tests it against a stand-in, in CI on Linux).
+  `docs/RELEASING.md`: setting it up and using it.
 
 ## Working on it
 
 - `swift test` in `CruxKit/` runs on Linux too; use it first. CI tests CruxKit on Linux on every push, and builds the
   app for the simulator when the commit message has `[ios]`.
+- `[testflight]` in a commit message sends that commit to TestFlight once CI passes (release.yml). The repository is
+  public and so are the workflow's logs: keep names, the team ID and anything from the build out of them.
 - The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias
   8 cm and hold 6 cm, tolerance 10 cm); keep `ShotTests`' reference values when changing it.
 - Swift 5 language mode, minimal concurrency checking, iOS 17. Classes aren't `@MainActor`: Core Bluetooth runs on the

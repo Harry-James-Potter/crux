@@ -2,7 +2,8 @@ name: CI
 
 # CruxKit (the drill, the pods' messages, judging) is tested on Linux on every push. The app is built for the iOS
 # simulator when the commit message says [ios], or when this workflow is run by hand; its UI test then goes through the
-# screens with the demo player, and the screenshots are published to the ci/screens branch.
+# screens with the demo player, and the screenshots are published to the ci/screens branch. The release's signing script
+# is tested on Linux too. Once CI passes on a commit whose message says [testflight], release.yml sends it to TestFlight.
 
 on:
   push:
@@ -33,6 +34,15 @@ jobs:
       - name: Errors
         if: failure()
         run: grep -hE "error:|failed" build.log test.log | sort -u | head -100 || true
+
+  release-tools:
+    name: Release signing script
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test it against a stand-in for App Store Connect
+        run: python3 -W error::ResourceWarning -m unittest discover -s tools/release -v
 
   app:
     name: App for the iOS simulator
