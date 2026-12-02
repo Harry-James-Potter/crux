@@ -1,0 +1,128 @@
+import XCTest
+@testable import CruxKit
+
+final class ProgressTests: XCTestCase {
+    func judgement(_ d: Double?, lock: Double?, _ misses: [Miss] = []) -> Judgement {
+        Judgement(misses: misses, distance: d, locked: misses.isEmpty, lockTime: lock)
+    }
+
+    func testABallsPoints() {
+        // Right on the spot, there in time, still: everything.
+        XCTAssertEqual(BallScore(judgement(3, lock: 0.3), interval: 1.25, tolerance: 10).total, 100, accuracy: 1e-9)
+        // Position: full within 5 cm, nothing from 40 cm, in between in a line.
+        XCTAssertEqual(BallScore(judgement(10, lock: 0.3), interval: 1.25, tolerance: 10).position, 60 * 30 / 35, accuracy: 1e-9)
+        XCTAssertEqual(BallScore(judgement(45, lock: 0.3, [.tooFar]), interval: 1.25, tolerance: 10).position, 0)
+        // Speed: full in the first 35% of the time between balls, nothing when never there.
+        let slow = BallScore(judgement(3, lock: 0.9), interval: 1.25, tolerance: 10)
+        XCTAssertEqual(slow.speed, 30 * (1.25 - 0.9) / (0.65 * 1.25), accuracy: 1e-9)
+        XCTAssertEqual(BallScore(judgement(3, lock: nil), interval: 1.25, tolerance: 10).speed, 0)
+        // Balance.
+        XCTAssertEqual(BallScore(judgement(3, lock: 0.3, [.stillMoving]), interval: 1.25, tolerance: 10).balance, 0)
+        // Not played: nothing at all.
+        for m: Miss in [.notSeen, .noSwing, .wrongSide] {
+            XCTAssertEqual(BallScore(judgement(m == .notSeen ? nil : 3, lock: 0.3, [m]), interval: 1.25, tolerance: 10).total, 0)
+        }
+        // A wider tolerance widens the position's points.
+        XCTAssertEqual(BallScore(judgement(10, lock: 0.3), interval: 1.25, tolerance: 20).position, 60)
+        XCTAssertEqual(BallScore(judgement(30, lock: 0.3), interval: 1.25, tolerance: 10).weakest, .position)
+    }
+
+    func testASetIsScoredBallByBall() throws {
+        let r = try XCTUnwrap(SampleHistory.play(settings: DrillSettings(), level: .average, seed: 11, date: Date()))
+        let log = try XCTUnwrap(r.log)
+        XCTAssertEqual(log.count, r.stats.reps)
+        XCTAssertEqual(r.stats.scored, r.stats.reps)
+        let score = try XCTUnwrap(r.stats.score)
+        XCTAssertEqual(score, log.map(\.score.total).reduce(0, +) / Double(log.count), accuracy: 1e-9)
+        XCTAssertTrue((0 ... 100).contains(score))
+        let parts = try XCTUnwrap(r.stats.breakdown)
+        XCTAssertEqual(parts.total, score, accuracy: 1e-9)
+        XCTAssertNotNil(r.averageDistance)
+        // Kept as JSON and read back.
+        let back = try JSONDecoder().decode(SessionRecord.self, from: JSONEncoder().encode(r))
+        XCTAssertEqual(back, r)
+    }
+
+    func testMeasuringKeepsNoScore() {
+        var m = DrillMachine(settings: DrillSettings(), tracking: true, measuring: true, seed: 3)
+        var t = 0.0
+        m.start(at: t)
+        while m.phase != .finished, t < 60 {
+            t += 1.0 / 60
+            m.see(Pose(time: t, hips: Vec2(100, 320), wrist: nil))
+            _ = m.tick(at: t)
+        }
+        XCTAssertGreaterThan(m.stats.reps, 0)
+        XCTAssertEqual(m.stats.scored, 0)
+        XCTAssertTrue(m.log.isEmpty)
+    }
+
+    func testSetsSavedBeforeTheScoreStillOpen() throws {
+        let old = #"{"reps":3,"good":1,"misses":{"late":2},"lockTimes":[0.5,1]}"#
+        let s = try JSONDecoder().decode(SessionStats.self, from: Data(old.utf8))
+        XCTAssertEqual(s.reps, 3)
+        XCTAssertEqual(s.count(.late), 2)
+        XCTAssertNil(s.score)
+        XCTAssertNil(s.breakdown)
+        let record = #"{"id":"6F1C2B9A-1111-4222-8333-944455556666","date":0,"duration":60,"layout":"six","interval":1.25,"#
+            + #""balls":3,"tracked":true,"stats":\#(old)}"#
+        let r = try JSONDecoder().decode(SessionRecord.self, from: Data(record.utf8))
+        XCTAssertNil(r.log)
+        XCTAssertNil(r.averageDistance)
+    }
+
+    func testProgressOverTheWeeks() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let history = SampleHistory.make(count: 15, now: now)
+        XCTAssertEqual(history.count, 15)
+        XCTAssertGreaterThan(history.first!.date, history.last!.date)
+        let report = ProgressReport(records: history, now: now)
+        XCTAssertEqual(report.sets.count, 15)
+        XCTAssertLessThan(report.sets.first!.date, report.sets.last!.date)
+        // The player got better: the last sets score more than the first.
+        let scores = report.sets.compactMap(\.score)
+        let first = scores.prefix(5).reduce(0, +) / 5, last = scores.suffix(5).reduce(0, +) / 5
+        XCTAssertGreaterThan(last, first)
+        // Weakest first; every target played has balls; the strokes in their order.
+        XCTAssertFalse(report.targets.isEmpty)
+        XCTAssertEqual(report.targets.map(\.points), report.targets.map(\.points).sorted())
+        XCTAssertEqual(report.targets.reduce(0) { $0 + $1.balls }, history.reduce(0) { $0 + ($1.log?.count ?? 0) })
+        let order = ["Forehand", "Pivot forehand", "Backhand"]
+        XCTAssertFalse(report.strokes.isEmpty)
+        XCTAssertEqual(report.strokes.map(\.name), order.filter { n in report.strokes.contains { $0.name == n } })
+        let parts = try XCTUnwrap(report.breakdown)
+        XCTAssertLessThanOrEqual(parts.position, 60)
+        // This week and the one before.
+        XCTAssertGreaterThan(report.thisWeek.sets, 0)
+        XCTAssertGreaterThan(report.lastWeek.sets, 0)
+        XCTAssertNotNil(report.thisWeek.score)
+        // Only the last fortnight.
+        let recent = ProgressReport(records: history, since: now.addingTimeInterval(-14 * 86_400), now: now)
+        XCTAssertLessThan(recent.sets.count, report.sets.count)
+    }
+
+    func testDaysInARow() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Paris")!
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func set(_ daysAgo: Int) -> SessionRecord {
+            SessionRecord(date: now.addingTimeInterval(-Double(daysAgo) * 86_400), duration: 60, layout: .sixAndSix, interval: 1.25,
+                          balls: 10, tracked: false, stats: SessionStats())
+        }
+        XCTAssertEqual(ProgressReport(records: [set(0), set(1), set(2), set(4)], now: now, calendar: calendar).streak, 3)
+        XCTAssertEqual(ProgressReport(records: [set(1), set(2)], now: now, calendar: calendar).streak, 2)
+        XCTAssertEqual(ProgressReport(records: [set(3)], now: now, calendar: calendar).streak, 0)
+        XCTAssertEqual(ProgressReport(records: [], now: now, calendar: calendar).streak, 0)
+    }
+
+    func testTheTrendLine() {
+        let t = ProgressReport.trend([50, nil, 70, 90, 30], window: 3)
+        XCTAssertEqual(t.count, 5)
+        XCTAssertEqual(t[0], 50)
+        XCTAssertEqual(t[1], 50)
+        XCTAssertEqual(t[2], 60)
+        XCTAssertEqual(t[3]!, 70, accuracy: 1e-9)
+        XCTAssertEqual(t[4]!, 190.0 / 3, accuracy: 1e-9)
+        XCTAssertEqual(ProgressReport.trend([nil, nil]), [nil, nil])
+    }
+}

@@ -57,14 +57,56 @@ public struct SessionStats: Equatable, Codable, Sendable {
     /// Miss → how many times (keyed by `Miss.rawValue`, so the JSON stays a plain object).
     public var misses: [String: Int] = [:]
     public var lockTimes: [Double] = []
+    /// The balls' points (BallScore) added up, and how many balls were scored.
+    public var scored = 0
+    public var points = 0.0
+    public var positionPoints = 0.0
+    public var speedPoints = 0.0
+    public var balancePoints = 0.0
 
     public init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case reps, good, misses, lockTimes, scored, points, positionPoints, speedPoints, balancePoints
+    }
+
+    /// Sets saved before the score have none: each value falls back to its start.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        reps = try c.decodeIfPresent(Int.self, forKey: .reps) ?? 0
+        good = try c.decodeIfPresent(Int.self, forKey: .good) ?? 0
+        misses = try c.decodeIfPresent([String: Int].self, forKey: .misses) ?? [:]
+        lockTimes = try c.decodeIfPresent([Double].self, forKey: .lockTimes) ?? []
+        scored = try c.decodeIfPresent(Int.self, forKey: .scored) ?? 0
+        points = try c.decodeIfPresent(Double.self, forKey: .points) ?? 0
+        positionPoints = try c.decodeIfPresent(Double.self, forKey: .positionPoints) ?? 0
+        speedPoints = try c.decodeIfPresent(Double.self, forKey: .speedPoints) ?? 0
+        balancePoints = try c.decodeIfPresent(Double.self, forKey: .balancePoints) ?? 0
+    }
 
     public mutating func add(_ j: Judgement) {
         reps += 1
         if j.good { good += 1 }
         for m in j.misses { misses[m.rawValue, default: 0] += 1 }
         if let t = j.lockTime { lockTimes.append(t) }
+    }
+
+    public mutating func add(_ s: BallScore) {
+        scored += 1
+        points += s.total
+        positionPoints += s.position
+        speedPoints += s.speed
+        balancePoints += s.balance
+    }
+
+    /// The set's score: the balls' average points, out of 100.
+    public var score: Double? { scored > 0 ? points / Double(scored) : nil }
+
+    /// The average of each part.
+    public var breakdown: BallScore? {
+        guard scored > 0 else { return nil }
+        let n = Double(scored)
+        return BallScore(position: positionPoints / n, speed: speedPoints / n, balance: balancePoints / n)
     }
 
     public var goodRate: Double? { reps > 0 ? Double(good) / Double(reps) : nil }
@@ -131,9 +173,11 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
     public var stats: SessionStats
     /// HIIT's rounds, for a HIIT session (nil for a set, and for sets saved before HIIT).
     public var hiit: HIITRecord?
+    /// Every ball judged, with its points (nil for sets saved before the score).
+    public var log: [BallRecord]?
 
     public init(id: UUID = UUID(), date: Date, duration: Double, layout: TableLayout, interval: Double, balls: Int, tracked: Bool,
-                stats: SessionStats, hiit: HIITRecord? = nil) {
+                stats: SessionStats, hiit: HIITRecord? = nil, log: [BallRecord]? = nil) {
         self.id = id
         self.date = date
         self.duration = duration
@@ -143,13 +187,20 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
         self.tracked = tracked
         self.stats = stats
         self.hiit = hiit
+        self.log = log
+    }
+
+    /// How far from the hitting spot you stood, on average (cm).
+    public var averageDistance: Double? {
+        let d = (log ?? []).compactMap(\.distance)
+        return d.isEmpty ? nil : d.reduce(0, +) / Double(d.count)
     }
 
     /// One line per set, for a spreadsheet.
     public static func csv(_ records: [SessionRecord]) -> String {
         let iso = ISO8601DateFormatter()
         var lines = ["date,mode,layout,interval_s,balls,judged,good,good_pct,avg_lock_s,top_miss,"
-            + Miss.allCases.map(\.rawValue).joined(separator: ",") + ",rounds,duration_s"]
+            + Miss.allCases.map(\.rawValue).joined(separator: ",") + ",rounds,duration_s,score,position,speed,balance,avg_distance_cm"]
         for r in records {
             let s = r.stats
             var f: [String] = [
@@ -160,6 +211,8 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
             f += Miss.allCases.map { "\(s.count($0))" }
             f.append(r.hiit.map { "\($0.rounds.count)" } ?? "")
             f.append(String(format: "%.0f", r.duration))
+            let b = s.breakdown
+            f += [s.score, b?.position, b?.speed, b?.balance, r.averageDistance].map { $0.map { String(format: "%.1f", $0) } ?? "" }
             lines.append(f.joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"

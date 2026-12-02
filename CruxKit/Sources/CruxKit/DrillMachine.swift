@@ -94,6 +94,8 @@ public struct DrillMachine: Sendable {
     public private(set) var stats = SessionStats()
     /// The last 10 judgements, oldest first.
     public private(set) var recent: [Judgement] = []
+    /// Every ball judged, with its points (not while measuring your stance).
+    public private(set) var log: [BallRecord] = []
     /// Seconds played, pauses left out.
     public private(set) var clock = 0.0
     public private(set) var lights: [String: Light] = [:]
@@ -169,6 +171,7 @@ public struct DrillMachine: Sendable {
         balls = 0
         stats = SessionStats()
         recent = []
+        log = []
         clock = 0
         calibrator = StanceCalibrator()
         tracker.reset()
@@ -335,6 +338,12 @@ public struct DrillMachine: Sendable {
         b.judgement = j
         if measuring, let p = p { calibrator.add(position: p, shot: b.shot) }
         stats.add(j)
+        if !measuring {
+            let s = BallScore(j, interval: settings.interval, tolerance: settings.tolerance)
+            stats.add(s)
+            log.append(BallRecord(target: b.target.id, place: b.shot.place, stroke: b.shot.stroke, pivot: b.shot.pivot, score: s,
+                                  distance: j.distance, lockTime: j.lockTime, misses: j.misses))
+        }
         if hiit, round >= 1, round <= rounds.count {
             rounds[round - 1].reps += 1
             if j.good { rounds[round - 1].good += 1 }
@@ -408,6 +417,6 @@ public struct DrillMachine: Sendable {
         let h = hiit ? HIITRecord(work: settings.work, rest: settings.rest, perRound: ballsPerRound, roundsPlanned: roundsPlanned,
                                   rounds: rounds) : nil
         return SessionRecord(date: date, duration: clock, layout: settings.layout, interval: settings.interval, balls: balls,
-                             tracked: tracking, stats: stats, hiit: h)
+                             tracked: tracking, stats: stats, hiit: h, log: tracking ? log : nil)
     }
 }
