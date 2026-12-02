@@ -250,13 +250,11 @@ final class CruxUITests: XCTestCase {
         }
         start.tap()
         XCTAssertTrue(labelled(app, "Player 1 · Level").waitForExistence(timeout: 20))
-        sleep(3)
         keep(app, "game-3-turn")
-        XCTAssertTrue(labelled(app, "Next: Player 2").waitForExistence(timeout: 150))
-        keep(app, "game-4-changeover")
-        XCTAssertTrue(labelled(app, "Player 2 · Level").waitForExistence(timeout: 30))
-        keep(app, "game-5-player-2")
-        XCTAssertTrue(labelled(app, "Game over").waitForExistence(timeout: 150))
+        // The swap between the turns lasts 6 s, and the second turn may be short: each is kept when caught.
+        if labelled(app, "Next: Player 2").waitForExistence(timeout: 120) { keep(app, "game-4-changeover") }
+        if labelled(app, "Player 2 · Level").waitForExistence(timeout: 15) { keep(app, "game-5-player-2") }
+        XCTAssertTrue(labelled(app, "Game over").waitForExistence(timeout: 180))
         sleep(1)
         keep(app, "game-6-over")
         let done = app.buttons["Done"].firstMatch

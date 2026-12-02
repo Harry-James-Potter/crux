@@ -223,7 +223,7 @@ struct DrillView: View {
 
     /// A game: its players, and the high score.
     @ViewBuilder private var gameTiles: some View {
-        let players = model.settings.players
+        let players = GamePlayer.named(model.settings.players)
         Button { model.sheet = .players } label: {
             Tile(title: "Players", value: players.count == 1 ? players[0].name : "\(players.count)")
         }
