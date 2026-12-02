@@ -77,7 +77,7 @@ public struct ProgressReport: Equatable, Sendable {
     /// look at every set).
     public init(records: [SessionRecord], since: Date? = nil, now: Date = Date(), calendar: Calendar = .current) {
         // Games stay out (other players' balls, arcade points); a day with one still counts in days in a row.
-        let all = records
+        let withGames = records
         let records = records.filter { $0.game == nil }
         let inRange = records.filter { r in since.map { r.date >= $0 } ?? true }
         period = ProgressReport.window(inRange)
@@ -132,7 +132,7 @@ public struct ProgressReport: Equatable, Sendable {
         }
         .sorted { (order.firstIndex(of: $0.stroke) ?? 9) < (order.firstIndex(of: $1.stroke) ?? 9) }
 
-        let days = Set(all.map { calendar.startOfDay(for: $0.date) })
+        let days = Set(withGames.map { calendar.startOfDay(for: $0.date) })
         var day = days.contains(today) ? today : (calendar.date(byAdding: .day, value: -1, to: today) ?? today)
         var streak = 0
         while days.contains(day) {
