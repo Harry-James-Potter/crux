@@ -96,6 +96,9 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(cues, 3)
         XCTAssertGreaterThan(lefty, 0)
         XCTAssertEqual(levels, p.turns.reduce(0) { $0 + $1.level - 1 })
+        // The demo players get runs and levels.
+        XCTAssertGreaterThanOrEqual(p.turns.map(\.bestCombo).max() ?? 0, 3)
+        XCTAssertGreaterThan(levels, 0)
         // Each turn again from its balls: three misses end it, and good balls score their points times the run.
         var start = 0
         for turn in p.turns {
