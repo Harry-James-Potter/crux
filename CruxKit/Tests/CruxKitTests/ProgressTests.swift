@@ -145,6 +145,15 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(report.strokes.map(\.name), order.filter { n in report.strokes.contains { $0.name == n } })
         let parts = try XCTUnwrap(report.breakdown)
         XCTAssertLessThanOrEqual(parts.position, 60)
+        // Where you stood, stroke by stroke: as many places as balls seen, the mean of them all.
+        XCTAssertEqual(report.spreads.map(\.stroke), report.strokes.map(\.name))
+        for spread in report.spreads {
+            let all = history.reversed().flatMap { $0.log ?? [] }.filter { $0.strokeName == spread.stroke }.compactMap(\.offset)
+            XCTAssertEqual(spread.balls, all.count)
+            XCTAssertEqual(spread.offsets, Array(all.suffix(ProgressReport.Spread.kept)))
+            XCTAssertEqual(spread.mean.x, all.map(\.x).reduce(0, +) / Double(all.count), accuracy: 1e-9)
+            XCTAssertLessThan(spread.mean.length, 25)
+        }
         // This week and the one before.
         XCTAssertGreaterThan(report.thisWeek.sets, 0)
         XCTAssertGreaterThan(report.lastWeek.sets, 0)
@@ -171,6 +180,26 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(ProgressReport(records: [set(1), set(2)], now: now, calendar: calendar).streak, 2)
         XCTAssertEqual(ProgressReport(records: [set(3)], now: now, calendar: calendar).streak, 0)
         XCTAssertEqual(ProgressReport(records: [], now: now, calendar: calendar).streak, 0)
+    }
+
+    func testWhereYouStoodInWords() {
+        XCTAssertEqual(Words.offset(Vec2(-2.4, 3.2)), "3 cm behind, 2 cm left")
+        XCTAssertEqual(Words.offset(Vec2(5, -1)), "1 cm in front, 5 cm right")
+        XCTAssertEqual(Words.offset(Vec2(0.3, -0.2)), "On the spot")
+        XCTAssertEqual(Words.offset(Vec2(0, 7)), "7 cm behind")
+    }
+
+    func testEachBallKeepsWhereYouStood() throws {
+        let r = try XCTUnwrap(SampleHistory.play(settings: DrillSettings(), level: .average, seed: 21, date: Date()))
+        let log = try XCTUnwrap(r.log)
+        for b in log {
+            if let o = b.offset, let d = b.distance {
+                XCTAssertEqual(o.length, d, accuracy: 1e-9)
+            } else {
+                XCTAssertTrue(b.misses.contains(.notSeen))
+            }
+        }
+        XCTAssertTrue(log.contains { $0.offset != nil })
     }
 
     func testTheTrendLine() {

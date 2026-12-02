@@ -342,7 +342,7 @@ public struct DrillMachine: Sendable {
             let s = BallScore(j, interval: settings.interval, tolerance: settings.tolerance)
             stats.add(s)
             log.append(BallRecord(target: b.target.id, place: b.shot.place, stroke: b.shot.stroke, pivot: b.shot.pivot, score: s,
-                                  distance: j.distance, lockTime: j.lockTime, misses: j.misses))
+                                  distance: j.distance, lockTime: j.lockTime, misses: j.misses, offset: p.map { $0 - b.shot.ideal }))
         }
         if hiit, round >= 1, round <= rounds.count {
             rounds[round - 1].reps += 1

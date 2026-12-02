@@ -6,12 +6,8 @@ final class Tones {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)
+    private var connected = false
     private var running = false
-
-    init() {
-        engine.attach(player)
-        if let format { engine.connect(player, to: engine.mainMixerNode, format: format) }
-    }
 
     func lock() { play([(1320, 0.12, 0)]) }
     func work() { play([(1568, 0.1, 0), (1568, 0.1, 0.16)]) }
@@ -23,6 +19,12 @@ final class Tones {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)
+            if !connected, let format {
+                // On the first sound, not at launch: the audio hardware wakes only when a sound plays.
+                engine.attach(player)
+                engine.connect(player, to: engine.mainMixerNode, format: format)
+                connected = true
+            }
             try engine.start()
             player.play()
             running = true

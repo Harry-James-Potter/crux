@@ -10,7 +10,8 @@ final class CruxUITests: XCTestCase {
     private var iPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     private func keep(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        // The screen's own picture: the app's comes out turned on an iPad in landscape.
+        let shot = XCTAttachment(screenshot: XCUIDevice.shared.orientation.isLandscape ? XCUIScreen.main.screenshot() : app.screenshot())
         shot.name = (iPad ? "ipad-" : "") + name
         shot.lifetime = .keepAlways
         add(shot)
@@ -134,7 +135,9 @@ final class CruxUITests: XCTestCase {
         app.launch()
         let start = app.buttons["start"]
         XCTAssertTrue(start.waitForExistence(timeout: 15))
-        XCTAssertTrue(labelled(app, "Following iPhone").waitForExistence(timeout: 15))
+        // The app follows its own set: the device it follows is this one.
+        let host = iPad ? "iPad" : "iPhone"
+        XCTAssertTrue(labelled(app, "Following \(host)").waitForExistence(timeout: 15))
         keep(app, "follow-1-drill")
         start.tap()
         let pause = app.buttons["Pause"]
@@ -166,7 +169,7 @@ final class CruxUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 20))
         done.tap()
         XCTAssertTrue(openTab(app, "Settings"))
-        let following = app.buttons["Following iPhone"].firstMatch
+        let following = app.buttons["Following \(host)"].firstMatch
         for _ in 0 ..< 4 where !following.exists { app.swipeUp() }
         if following.waitForExistence(timeout: 10) {
             following.tap()

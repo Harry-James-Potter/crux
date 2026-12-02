@@ -22,9 +22,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
   point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
   `DrillMachine.swift` (a set, or HIIT's rounds and rests: lights, judging, counts, each ball's points and record, on a
   clock you give it), `Scoring.swift` (`BallScore`: a ball's points out of 100, position 60, speed 30, balance 10;
-  `BallRecord`: a ball kept with its set), `ProgressReport.swift` (Progress: sets over time, weeks, the parts of the
-  score, weak spots, strokes, days in a row; `SampleHistory`: the demo player's sets over weeks, for tests and
-  screenshots), `Settings.swift` (settings, words, the planner, the stance calibrator), `Lights.swift` (what pods show,
+  `BallRecord`: a ball kept with its set, with where you stood against the spot), `ProgressReport.swift` (Progress:
+  sets over time, weeks, the parts of the score, weak spots, strokes, where you stood stroke by stroke, days in a row;
+  `SampleHistory`: the demo player's sets over weeks, for tests and screenshots), `Settings.swift` (settings, words, the planner, the stance calibrator), `Lights.swift` (what pods show,
   stats, records and CSV; sets that can't be read are skipped, not lost), `PodProtocol.swift` (the pods' Bluetooth
   messages), `SimulatedPlayer.swift` (the demo player, also used by the tests), `Remote.swift` (following a set from
   another device: `LiveSet`, what the set screen shows; the messages; `RemoteWire`, their framing).

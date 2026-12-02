@@ -111,6 +111,7 @@ struct SettingsView: View {
                     .multilineTextAlignment(.center)
             }
         }
+        .readableWidth()
         .navigationTitle("Settings")
     }
 
@@ -154,6 +155,7 @@ struct ActivityView: View {
                 }
             }
         }
+        .readableWidth()
         .navigationTitle("Activity")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -211,9 +213,45 @@ struct SessionRow: View {
 
 struct SessionDetail: View {
     let record: SessionRecord
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         List {
+            if record.tracked, let score = record.stats.score, let b = record.stats.breakdown {
+                Section {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(Words.points(score)).font(.system(size: 48, weight: .semibold))
+                        Text("Score").foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        if let rate = record.stats.goodRate {
+                            Text(Words.percent(rate) + " good").foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    ForEach(BallScore.Part.allCases, id: \.self) { part in
+                        MeterRow(title: part.title, value: b[part], max: part.max, figure: "\(Words.points(b[part])) of \(Int(part.max))")
+                            .padding(.vertical, 2)
+                    }
+                    let placed = (record.log ?? []).compactMap { ball in ball.offset.map { TargetMark(offset: $0, good: ball.misses.isEmpty) } }
+                    if !placed.isEmpty {
+                        let mean = placed.reduce(Vec2.zero) { $0 + $1.offset } / Double(placed.count)
+                        VStack(spacing: 6) {
+                            StanceTarget(offset: mean, tolerance: model.settings.tolerance, marks: placed, fades: false,
+                                         label: "Where you stood for each ball: on average \(Words.offset(mean)) from the hitting spot")
+                                .frame(width: 240, height: 240)
+                            Text("Where you stood. On average: " + Words.offset(mean).lowercased())
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                    }
+                    if let d = record.averageDistance {
+                        LabeledContent("From the spot", value: Words.centimetres(d))
+                    }
+                }
+            }
             Section {
                 if let h = record.hiit {
                     LabeledContent("Mode", value: "HIIT · \(Int(h.work)) s work, \(Int(h.rest)) s rest")
@@ -235,18 +273,6 @@ struct SessionDetail: View {
                                 .monospacedDigit()
                         }
                         .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-            if record.tracked, let score = record.stats.score, let b = record.stats.breakdown {
-                Section("Score") {
-                    LabeledContent("Score", value: "\(Words.points(score)) of 100")
-                    ForEach(BallScore.Part.allCases, id: \.self) { part in
-                        MeterRow(title: part.title, value: b[part], max: part.max, figure: "\(Words.points(b[part])) of \(Int(part.max))")
-                            .padding(.vertical, 2)
-                    }
-                    if let d = record.averageDistance {
-                        LabeledContent("From the spot", value: Words.centimetres(d))
                     }
                 }
             }
@@ -273,6 +299,7 @@ struct SessionDetail: View {
                 }
             }
         }
+        .readableWidth()
         .navigationTitle(Text(record.date, format: .dateTime.day().month().hour().minute()))
         .navigationBarTitleDisplayMode(.inline)
     }

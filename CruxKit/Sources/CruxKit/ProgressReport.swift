@@ -35,6 +35,19 @@ public struct ProgressReport: Equatable, Sendable {
         public var balls: Int
     }
 
+    /// Where you stood against the hitting spot for one stroke: its last balls, and where on average.
+    public struct Spread: Equatable, Sendable, Identifiable {
+        public var stroke: String
+        /// You − the spot (cm), oldest first, the last `Spread.kept` at most.
+        public var offsets: [Vec2]
+        /// Over every ball of the stroke with a place.
+        public var mean: Vec2
+        public var balls: Int
+        public var id: String { stroke }
+
+        public static let kept = 200
+    }
+
     /// A stroke ("Forehand", "Pivot forehand", "Backhand"), with its balls' average points.
     public struct StrokeStat: Equatable, Sendable, Identifiable {
         public var name: String
@@ -55,6 +68,8 @@ public struct ProgressReport: Equatable, Sendable {
     /// Each target spot played, weakest first.
     public var targets: [TargetStat]
     public var strokes: [StrokeStat]
+    /// Where you stood, stroke by stroke (only balls kept with their place).
+    public var spreads: [Spread]
     /// Days in a row with a set, up to today (or yesterday, until today's).
     public var streak: Int
 
@@ -97,6 +112,16 @@ public struct ProgressReport: Equatable, Sendable {
         let order = ["Forehand", "Pivot forehand", "Backhand"]
         strokes = byStroke.map { StrokeStat(name: $0.key, points: $0.value.points / Double($0.value.n), balls: $0.value.n) }
             .sorted { (order.firstIndex(of: $0.name) ?? 9) < (order.firstIndex(of: $1.name) ?? 9) }
+        var placed: [String: [Vec2]] = [:]
+        for b in balls {
+            if let o = b.offset { placed[b.strokeName, default: []].append(o) }
+        }
+        spreads = placed.map { name, all in
+            let sum = all.reduce(Vec2.zero, +)
+            return Spread(stroke: name, offsets: Array(all.suffix(Spread.kept)), mean: Vec2(sum.x / Double(all.count), sum.y / Double(all.count)),
+                          balls: all.count)
+        }
+        .sorted { (order.firstIndex(of: $0.stroke) ?? 9) < (order.firstIndex(of: $1.stroke) ?? 9) }
 
         let days = Set(records.map { calendar.startOfDay(for: $0.date) })
         var day = days.contains(today) ? today : (calendar.date(byAdding: .day, value: -1, to: today) ?? today)

@@ -89,9 +89,12 @@ struct DashboardView: View {
                     if !r.strokes.isEmpty {
                         card { strokes(r.strokes) }
                     }
-                    ForEach(layouts(r), id: \.self) { layout in
-                        card { spots(layout, r.targets.filter { TableLayout.of(slot: $0.id) == layout }) }
-                    }
+                }
+                if !r.spreads.isEmpty {
+                    card { spreads(r.spreads) }
+                }
+                ForEach(layouts(r), id: \.self) { layout in
+                    card { spots(layout, r.targets.filter { TableLayout.of(slot: $0.id) == layout }) }
                 }
             }
         }
@@ -132,27 +135,92 @@ struct DashboardView: View {
         }
     }
 
+    /// Where you stood against the hitting spot, stroke by stroke: each ball, and on average.
+    private func spreads(_ spreads: [ProgressReport.Spread]) -> some View {
+        let t = model.settings.tolerance
+        let rings = [t / 2, t, 2 * t].map { "\(Int($0.rounded()))" }.joined(separator: ", ") + " and \(Int((4 * t).rounded())) cm"
+        return VStack(alignment: .leading, spacing: 12) {
+            CardTitle("Where you stood", detail: "at each ball")
+            HStack(spacing: 16) {
+                HStack(spacing: 6) {
+                    Circle().fill(Theme.accent.opacity(0.45)).frame(width: 8, height: 8)
+                    Text("Each ball")
+                }
+                HStack(spacing: 6) {
+                    Circle().fill(Color.white).overlay(Circle().strokeBorder(Theme.youRing, lineWidth: 1.5)).frame(width: 10, height: 10)
+                    Text("On average")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+            HStack(alignment: .top, spacing: wide ? 24 : 10) {
+                ForEach(spreads) { s in
+                    VStack(spacing: 6) {
+                        Text(s.stroke).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        StanceTarget(offset: s.mean, tolerance: t, marks: s.offsets.map { TargetMark(offset: $0, good: nil) },
+                                     fades: false, showsTable: false,
+                                     label: "\(s.stroke), \(Words.plural(s.balls, "ball")): on average \(Words.offset(s.mean)) from the hitting spot")
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(maxWidth: 280)
+                        Text(Words.offset(s.mean)).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            Text("Seen from above, the table at the top. Rings at \(rings) from the spot.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private func spots(_ layout: TableLayout, _ targets: [ProgressReport.TargetStat]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle("Weak spots", detail: layout.title)
-            TableView(scene: TableScene(layout: layout, camera: false, halfOnly: true,
-                                        heat: Dictionary(targets.map { ($0.id, $0.points) }, uniquingKeysWith: { a, _ in a })),
-                      label: "Points per ball on each spot, weakest first: "
-                          + targets.map { "\($0.place), \(Words.points($0.points))" }.joined(separator: "; "))
-                .aspectRatio(192.5 / 160, contentMode: .fit)
-                .frame(maxWidth: .infinity)
-                .background(Theme.floor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            HStack(spacing: 8) {
-                Text("0")
-                Capsule()
-                    .fill(LinearGradient(gradient: Theme.heatScale, startPoint: .leading, endPoint: .trailing))
-                    .frame(height: 6)
-                Text("100 points per ball")
+            if wide {
+                HStack(alignment: .top, spacing: 24) {
+                    heat(layout, targets)
+                        .frame(maxWidth: 520)
+                    VStack(alignment: .leading, spacing: 14) {
+                        heatScale
+                        weakest(targets, count: 6)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            } else {
+                heat(layout, targets)
+                heatScale
+                weakest(targets, count: 3)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .accessibilityHidden(true)
-            ForEach(targets.prefix(3)) { t in
+        }
+    }
+
+    private func heat(_ layout: TableLayout, _ targets: [ProgressReport.TargetStat]) -> some View {
+        TableView(scene: TableScene(layout: layout, camera: false, halfOnly: true,
+                                    heat: Dictionary(targets.map { ($0.id, $0.points) }, uniquingKeysWith: { a, _ in a })),
+                  label: "Points per ball on each spot, weakest first: "
+                      + targets.map { "\($0.place), \(Words.points($0.points))" }.joined(separator: "; "))
+            .aspectRatio(192.5 / 160, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .background(Theme.floor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var heatScale: some View {
+        HStack(spacing: 8) {
+            Text("0")
+            Capsule()
+                .fill(LinearGradient(gradient: Theme.heatScale, startPoint: .leading, endPoint: .trailing))
+                .frame(height: 6)
+            Text("100 points per ball")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+    }
+
+    private func weakest(_ targets: [ProgressReport.TargetStat], count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(targets.prefix(count)) { t in
                 MeterRow(title: t.place, value: t.points, max: 100, figure: Words.points(t.points), detail: Words.plural(t.balls, "ball"))
             }
         }
@@ -290,7 +358,12 @@ struct ScoreChart: View {
     }
 
     private func chart(_ points: [Point], _ chosen: Point?) -> some View {
-        Chart {
+        // From a little under the lowest score to 100, on round steps: a line needn't start at zero.
+        let raw = max(0, (points.map(\.score).min() ?? 0) - 5)
+        let step: Double = 100 - raw <= 40 ? 10 : (100 - raw <= 80 ? 20 : 25)
+        let lower = (raw / step).rounded(.down) * step
+        let ticks = Array(stride(from: lower, through: 100, by: step))
+        return Chart {
             ForEach(points) { p in
                 LineMark(x: .value("Date", p.date), y: .value("Score", p.average), series: .value("Line", "Average"))
                     .interpolationMethod(.monotone)
@@ -330,9 +403,9 @@ struct ScoreChart: View {
                     .accessibilityHidden(true)
             }
         }
-        .chartYScale(domain: 0 ... 100)
+        .chartYScale(domain: lower ... 100)
         .chartYAxis {
-            AxisMarks(position: .leading, values: [0.0, 25, 50, 75, 100]) { _ in
+            AxisMarks(position: .leading, values: ticks) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1))
                     .foregroundStyle(Theme.hairline)
                 AxisValueLabel()

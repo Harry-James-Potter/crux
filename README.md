@@ -33,13 +33,16 @@ played (not seen, no swing, the wrong side of it) scores nothing. A set's score 
 screen shows each ball's points as it's judged, and the score so far.
 
 **Progress** follows your sets over time: the last 7 days against the 7 before, the score set by set with its trend,
-where the points go, your weak spots on the table (each target's points per ball) and each stroke. **Activity** lists
-every set; a set's page has its score and every ball. Share it all as a spreadsheet from Activity.
+where the points go, each stroke, where you stood at each ball against the hitting spot (stroke by stroke, with where
+on average: 3 cm behind, 2 cm left…), and your weak spots on the table (each target's points per ball). **Activity**
+lists every set; a set's page has its score, where you stood, and every ball. Share it all as a spreadsheet from
+Activity.
 
 ## On an iPad
 
 The iPad gets its own layouts: on the set screen, the table with a panel beside it, readable from the table: the score,
-where you stand against the hitting spot, the camera's picture when following, and the last balls with their points.
+where you stand against the hitting spot (and where you stood for the last balls), the camera's picture when following,
+and the last balls with their points.
 The drill page puts the table beside its settings and the last 7 days. The iPad turns to landscape, except while its
 own camera is in use (marking the table, or a set it films), as the camera needs it upright.
 

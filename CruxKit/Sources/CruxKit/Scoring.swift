@@ -85,9 +85,12 @@ public struct BallRecord: Equatable, Codable, Sendable {
     public var distance: Double?
     public var lockTime: Double?
     public var misses: [Miss]
+    /// Where you stood against the hitting spot as the ball was judged (you − the spot, cm: x to your right, y away
+    /// from the table); nil when not seen, and for balls kept before.
+    public var offset: Vec2?
 
     public init(target: String, place: String, stroke: Stroke, pivot: Bool, score: BallScore, distance: Double?, lockTime: Double?,
-                misses: [Miss]) {
+                misses: [Miss], offset: Vec2? = nil) {
         self.target = target
         self.place = place
         self.stroke = stroke
@@ -96,6 +99,7 @@ public struct BallRecord: Equatable, Codable, Sendable {
         self.distance = distance
         self.lockTime = lockTime
         self.misses = misses
+        self.offset = offset
     }
 
     /// "Forehand", "Pivot forehand", "Backhand".

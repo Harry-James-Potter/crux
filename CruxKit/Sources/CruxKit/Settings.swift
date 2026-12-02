@@ -138,6 +138,15 @@ public enum Words {
     /// A score or a ball's points, rounded: "78".
     public static func points(_ v: Double) -> String { "\(Int(v.rounded()))" }
 
+    /// Where you stood against the hitting spot: "3 cm behind, 2 cm left", "On the spot".
+    public static func offset(_ v: Vec2) -> String {
+        let depth = Int(v.y.rounded()), side = Int(v.x.rounded())
+        var parts: [String] = []
+        if depth != 0 { parts.append("\(abs(depth)) cm " + (depth > 0 ? "behind" : "in front")) }
+        if side != 0 { parts.append("\(abs(side)) cm " + (side > 0 ? "right" : "left")) }
+        return parts.isEmpty ? "On the spot" : parts.joined(separator: ", ")
+    }
+
     public static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 
     public static func setLength(_ n: Int) -> String { n == 0 ? "No limit" : plural(n, "ball") }

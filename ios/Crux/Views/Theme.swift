@@ -29,7 +29,7 @@ enum Theme {
     /// Points per ball as a colour, from the pods' miss red through amber to their good green (with the figure printed,
     /// never the colour alone).
     static func heat(_ points: Double) -> Color {
-        let stops: [(Double, (Double, Double, Double))] = [(40, (1, 0.271, 0.227)), (65, (1, 0.624, 0.039)), (90, (0.188, 0.82, 0.345))]
+        let stops: [(Double, (Double, Double, Double))] = [(50, (1, 0.271, 0.227)), (75, (1, 0.624, 0.039)), (95, (0.188, 0.82, 0.345))]
         let p = min(max(points, stops[0].0), stops[2].0)
         let i = p <= stops[1].0 ? 0 : 1
         let (a, b) = (stops[i], stops[i + 1])
@@ -39,8 +39,8 @@ enum Theme {
 
     /// The scale of `heat`, for its legend.
     static let heatScale = Gradient(stops: [
-        .init(color: heat(0), location: 0), .init(color: heat(40), location: 0.4), .init(color: heat(65), location: 0.65),
-        .init(color: heat(90), location: 0.9), .init(color: heat(100), location: 1)
+        .init(color: heat(0), location: 0), .init(color: heat(50), location: 0.5), .init(color: heat(75), location: 0.75),
+        .init(color: heat(95), location: 0.95), .init(color: heat(100), location: 1)
     ])
 
     /// What a pod shows, on screen.
@@ -120,6 +120,9 @@ extension View {
     func floorCard(radius: CGFloat = 22) -> some View {
         background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
+
+    /// On an iPad, a list keeps to a readable width in the middle of the screen.
+    func readableWidth() -> some View { modifier(ReadableWidth()) }
 }
 
 /// The primary action: a full-width capsule filled with the accent.
@@ -254,5 +257,22 @@ struct CardTitle: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct ReadableWidth: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.horizontal, sizeClass == .regular && width > 820 ? (width - 760) / 2 : nil, for: .scrollContent)
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { width = geo.size.width }
+                        .onChange(of: geo.size.width) { _, w in width = w }
+                }
+            }
     }
 }

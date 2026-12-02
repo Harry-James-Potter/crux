@@ -64,27 +64,30 @@ struct SessionView: View {
             topBar(m, st)
             GeometryReader { geo in
                 if geo.size.width > geo.size.height * 1.15 {
+                    let middle = min(340, geo.size.width * 0.26)
                     HStack(alignment: .top, spacing: 20) {
                         tableColumn(m, st)
                         if standing(m) || picture != nil {
                             VStack(spacing: 14) {
-                                if standing(m) { standCard(m, picture: false) }
+                                if standing(m) { standCard(m, picture: false, width: middle) }
                                 if let picture {
                                     RemotePictureView(picture: picture)
                                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                                 }
                                 Spacer(minLength: 0)
                             }
-                            .frame(width: min(340, geo.size.width * 0.26))
+                            .frame(width: middle)
                         }
-                        panel(m, st, stand: false)
-                            .frame(width: min(420, geo.size.width * 0.31))
+                        let side = min(420, geo.size.width * 0.31)
+                        panel(m, st, stand: false, width: side)
+                            .frame(width: side)
                     }
                 } else {
+                    let width = min(460, max(340, geo.size.width * 0.4))
                     HStack(alignment: .top, spacing: 24) {
                         tableColumn(m, st)
-                        panel(m, st, stand: true)
-                            .frame(width: min(460, max(340, geo.size.width * 0.4)))
+                        panel(m, st, stand: true, width: width)
+                            .frame(width: width)
                     }
                 }
             }
@@ -102,12 +105,12 @@ struct SessionView: View {
     }
 
     /// Beside the table: the score, where you stand (and the camera), the last balls, the buttons.
-    private func panel(_ m: LiveSet, _ st: SetStatus, stand: Bool) -> some View {
+    private func panel(_ m: LiveSet, _ st: SetStatus, stand: Bool, width: CGFloat) -> some View {
         VStack(spacing: 14) {
             scoreCard(m)
             if stand {
                 if standing(m) {
-                    standCard(m, picture: true)
+                    standCard(m, picture: true, width: width)
                 } else if let picture {
                     RemotePictureView(picture: picture)
                         .frame(height: 240)
@@ -317,7 +320,12 @@ struct SessionView: View {
 
     private func count(_ value: String, _ title: String, color: Color = .primary, large: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(large ? Font.largeTitle.weight(.semibold) : Font.title.weight(.semibold)).monospacedDigit().foregroundStyle(color)
+            Text(value)
+                .font(large ? Font.largeTitle.weight(.semibold) : Font.title.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             Text(title).font(large ? Font.subheadline : Font.footnote).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,7 +399,9 @@ struct SessionView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 if standing(m) {
-                    Text(m.stats.score.map(Words.points) ?? "–").font(.system(size: heroSize, weight: .semibold))
+                    Text(m.stats.score.map(Words.points) ?? "–")
+                        .font(.system(size: heroSize, weight: .semibold))
+                        .foregroundStyle(m.stats.score == nil ? Color.secondary : Color.primary)
                     Text("Score").font(.title3).foregroundStyle(.secondary)
                 } else if m.tracking {
                     Text("\(m.stats.reps)").font(.system(size: heroSize, weight: .semibold))
@@ -421,9 +431,15 @@ struct SessionView: View {
         .floorCard()
     }
 
-    /// Where you stand against the ball's hitting spot, and how far; the camera beside it when following (portrait).
-    private func standCard(_ m: LiveSet, picture showPicture: Bool) -> some View {
+    /// Where you stand against the ball's hitting spot, and how far, with where you stood for the last balls; the
+    /// camera beside it when following (portrait). `width`: the card's.
+    private func standCard(_ m: LiveSet, picture showPicture: Bool, width: CGFloat) -> some View {
         let offset: Vec2? = m.isRunning ? m.ball.flatMap { b in m.position.map { $0 - b.shot.ideal } } : nil
+        let marks = (m.recentBalls ?? []).compactMap { b in b.offset.map { TargetMark(offset: $0, good: b.misses.isEmpty) } }
+        let withPicture = showPicture && picture != nil
+        let inner = max(120, width - 32)
+        // The target and the picture (upright, 9:16) the same height, side by side.
+        let side = withPicture ? min(280, (inner - 12) / 1.5625) : min(300, inner)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Where you stand").font(.headline)
@@ -431,13 +447,12 @@ struct SessionView: View {
                 Text(offset.map { Words.centimetres($0.length) } ?? "–").font(.title.weight(.semibold)).monospacedDigit()
             }
             .accessibilityElement(children: .combine)
-            HStack(alignment: .top, spacing: 12) {
-                StanceTarget(offset: offset, tolerance: m.settings.tolerance)
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(maxWidth: 300)
-                if showPicture, let picture {
+            HStack(alignment: .center, spacing: 12) {
+                StanceTarget(offset: offset, tolerance: m.settings.tolerance, marks: marks)
+                    .frame(width: side, height: side)
+                if withPicture, let picture {
                     RemotePictureView(picture: picture)
-                        .frame(maxHeight: 300)
+                        .frame(width: side * 0.5625, height: side)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -575,22 +590,43 @@ struct PointsBar: View {
     }
 }
 
+/// A ball's place against the hitting spot, on the target.
+struct TargetMark {
+    var offset: Vec2
+    /// Good or missed; nil when it doesn't matter (the accent).
+    var good: Bool?
+}
+
 /// Where you stand against the hitting spot, from above with the table ahead: rings at half the tolerance (every point
 /// for where you stand), the tolerance (on the spot), twice it, and four times it (no points from there). You are the
-/// white dot.
+/// white dot (or where you stood on average); balls are small dots, green when good and red when missed, or the accent.
 struct StanceTarget: View {
     let offset: Vec2?
     let tolerance: Double
+    var marks: [TargetMark] = []
+    /// Older marks fade (the last balls of a set).
+    var fades = true
+    /// "Table" above the rings.
+    var showsTable = true
+    var label: String? = nil
 
     var body: some View {
         Canvas { ctx, size in
-            let r = min(size.width, size.height) / 2 - 18
+            let margin: CGFloat = showsTable ? 18 : 4
+            let r = min(size.width, size.height) / 2 - margin
             guard r > 10 else { return }
-            let c = CGPoint(x: size.width / 2, y: size.height / 2 + 8)
+            let c = CGPoint(x: size.width / 2, y: size.height / 2 + (showsTable ? 8 : 0))
             let t = max(tolerance, 1)
             let k = r / (4 * t)
             func ring(_ cm: Double) -> Path {
                 Path(ellipseIn: CGRect(x: c.x - cm * k, y: c.y - cm * k, width: 2 * cm * k, height: 2 * cm * k))
+            }
+            /// A place on the target, kept inside the outer ring when further away.
+            func place(_ o: Vec2, inset: CGFloat) -> CGPoint {
+                var p = CGPoint(x: o.x * k, y: o.y * k)
+                let len = hypot(p.x, p.y)
+                if len > r - inset { p = CGPoint(x: p.x / len * (r - inset), y: p.y / len * (r - inset)) }
+                return CGPoint(x: c.x + p.x, y: c.y + p.y)
             }
             let on = offset.map { $0.length <= t } ?? false
             ctx.fill(ring(4 * t), with: .color(Theme.floor))
@@ -606,17 +642,24 @@ struct StanceTarget: View {
             cross.move(to: CGPoint(x: c.x, y: c.y - r))
             cross.addLine(to: CGPoint(x: c.x, y: c.y + r))
             ctx.stroke(cross, with: .color(Color.secondary.opacity(0.3)), lineWidth: 1)
-            ctx.draw(Text("Table").font(.caption.weight(.semibold)).foregroundColor(.secondary), at: CGPoint(x: c.x, y: c.y - r - 10))
+            if showsTable {
+                ctx.draw(Text("Table").font(.caption.weight(.semibold)).foregroundColor(.secondary), at: CGPoint(x: c.x, y: c.y - r - 10))
+            }
+            let dot = max(2.5, min(5, r / 16))
+            for (i, m) in marks.enumerated() {
+                let q = place(m.offset, inset: dot)
+                let color = m.good.map { $0 ? Theme.good : Theme.bad } ?? Theme.accent
+                let alpha = fades ? 0.3 + 0.6 * Double(i + 1) / Double(marks.count) : (m.good == nil ? 0.4 : 0.7)
+                ctx.fill(Path(ellipseIn: CGRect(x: q.x - dot, y: q.y - dot, width: 2 * dot, height: 2 * dot)), with: .color(color.opacity(alpha)))
+            }
             guard let o = offset else { return }
-            // You, kept inside the outer ring when further away.
-            var p = CGPoint(x: o.x * k, y: o.y * k)
-            let len = hypot(p.x, p.y)
-            if len > r - 8 { p = CGPoint(x: p.x / len * (r - 8), y: p.y / len * (r - 8)) }
-            let dot = CGRect(x: c.x + p.x - 11, y: c.y + p.y - 11, width: 22, height: 22)
-            ctx.fill(Path(ellipseIn: dot), with: .color(.white))
-            ctx.stroke(Path(ellipseIn: dot), with: .color(Theme.youRing), lineWidth: 3)
+            let you = max(6, min(11, r / 9))
+            let q = place(o, inset: you)
+            let disc = CGRect(x: q.x - you, y: q.y - you, width: 2 * you, height: 2 * you)
+            ctx.fill(Path(ellipseIn: disc), with: .color(.white))
+            ctx.stroke(Path(ellipseIn: disc), with: .color(Theme.youRing), lineWidth: you > 8 ? 3 : 2)
         }
         .accessibilityElement()
-        .accessibilityLabel(offset.map { "You are \(Words.centimetres($0.length)) from the hitting spot" } ?? "Where you stand: no ball, or not seen")
+        .accessibilityLabel(label ?? (offset.map { "You are \(Words.centimetres($0.length)) from the hitting spot" } ?? "Where you stand: no ball, or not seen"))
     }
 }
