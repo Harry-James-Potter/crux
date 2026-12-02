@@ -140,6 +140,10 @@ final class ProgressTests: XCTestCase {
         XCTAssertFalse(report.targets.isEmpty)
         XCTAssertEqual(report.targets.map(\.points), report.targets.map(\.points).sorted())
         XCTAssertEqual(report.targets.reduce(0) { $0 + $1.balls }, history.reduce(0) { $0 + ($1.log?.count ?? 0) })
+        // Each spot of a layout has words of its own, the two middle pods both "Deep elbow" included.
+        for spots in Dictionary(grouping: report.targets, by: { TableLayout.of(slot: $0.id) }).values {
+            XCTAssertEqual(Set(spots.map(\.place)).count, spots.count, spots.map(\.place).joined(separator: ", "))
+        }
         let order = ["Forehand", "Pivot forehand", "Backhand"]
         XCTAssertFalse(report.strokes.isEmpty)
         XCTAssertEqual(report.strokes.map(\.name), order.filter { n in report.strokes.contains { $0.name == n } })

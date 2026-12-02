@@ -107,8 +107,14 @@ public struct ProgressReport: Equatable, Sendable {
             let s = byStroke[b.strokeName] ?? (0, 0)
             byStroke[b.strokeName] = (s.points + b.score.total, s.n + 1)
         }
-        targets = byTarget.map { TargetStat(id: $0.key, place: $0.value.place, points: $0.value.points / Double($0.value.n), balls: $0.value.n) }
-            .sorted { ($0.points, $0.id) < ($1.points, $1.id) }
+        var targets = byTarget.map { TargetStat(id: $0.key, place: $0.value.place, points: $0.value.points / Double($0.value.n), balls: $0.value.n) }
+        // Two spots can share a place (both middle pods are "Deep elbow"): those get their spot's name too.
+        let shared = Set(Dictionary(grouping: targets) { "\(TableLayout.of(slot: $0.id)?.rawValue ?? "")|\($0.place)" }
+            .values.filter { $0.count > 1 }.flatMap { $0.map(\.id) })
+        for i in targets.indices where shared.contains(targets[i].id) {
+            if let name = TableLayout.of(slot: targets[i].id)?.slot(targets[i].id)?.name { targets[i].place += ", " + name.lowercased() }
+        }
+        self.targets = targets.sorted { ($0.points, $0.id) < ($1.points, $1.id) }
         let order = ["Forehand", "Pivot forehand", "Backhand"]
         strokes = byStroke.map { StrokeStat(name: $0.key, points: $0.value.points / Double($0.value.n), balls: $0.value.n) }
             .sorted { (order.firstIndex(of: $0.name) ?? 9) < (order.firstIndex(of: $1.name) ?? 9) }
