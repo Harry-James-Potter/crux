@@ -20,8 +20,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
   `TableCamera`: where the camera is, from the corners and the lens, so your hips are placed at their height),
   `Table.swift` (the table, the two layouts and their spots, which pod is on which spot), `Shot.swift` (a ball: contact
   point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
-  `DrillMachine.swift` (a set, or HIIT's rounds and rests: lights, judging, counts, each ball's points and record, on a
-  clock you give it), `Scoring.swift` (`BallScore`: a ball's points out of 100, position 60, speed 30, balance 10;
+  `DrillMachine.swift` (a set, HIIT's rounds and rests, or a game's turns: lights, judging, counts, each ball's points and
+  record, on a clock you give it), `Game.swift` (a game's rules: lives, combos, levels; players, turns, standings, what to
+  beat, the high scores), `Scoring.swift` (`BallScore`: a ball's points out of 100, position 60, speed 30, balance 10;
   `BallRecord`: a ball kept with its set, with where you stood against the spot), `ProgressReport.swift` (Progress:
   sets over time, weeks, the parts of the score, weak spots, strokes, where you stood stroke by stroke, days in a row;
   `SampleHistory`: the demo player's sets over weeks, for tests and screenshots), `Settings.swift` (settings, words, the planner, the stance calibrator), `Lights.swift` (what pods show,
@@ -46,8 +47,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - `swift test` in `CruxKit/` runs on Linux too; use it first. CI tests CruxKit on Linux on every push, and builds the
   app for the simulator when the commit message has `[ios]`: the UI tests run on an iPhone and an iPad simulator, and
   their screenshots (the iPad's named `ipad-…`) go to the `ci/screens` branch. UI tests launch with `-UITesting`
-  (nothing saved, the demo player, no opening), and `-HIIT`, `-Dark`, `-Following`, `-History` (sets over the last
-  weeks), `-Launch` (the opening, held until tapped).
+  (nothing saved, the demo player, no opening), and `-HIIT`, `-Game` (two players), `-Sloppy` (demo players who miss
+  often, so a game's turns end soon), `-Dark`, `-Following`, `-History` (sets over the last weeks), `-Launch` (the
+  opening, held until tapped).
 - `[testflight]` in a commit message sends that commit to TestFlight once CI passes (release.yml). The repository is
   public and so are the workflow's logs: keep names, the team ID and anything from the build out of them.
 - The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias

@@ -175,9 +175,11 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
     public var hiit: HIITRecord?
     /// Every ball judged, with its points (nil for sets saved before the score).
     public var log: [BallRecord]?
+    /// A game's turns (nil for a set or HIIT).
+    public var game: GameRecord?
 
     public init(id: UUID = UUID(), date: Date, duration: Double, layout: TableLayout, interval: Double, balls: Int, tracked: Bool,
-                stats: SessionStats, hiit: HIITRecord? = nil, log: [BallRecord]? = nil) {
+                stats: SessionStats, hiit: HIITRecord? = nil, log: [BallRecord]? = nil, game: GameRecord? = nil) {
         self.id = id
         self.date = date
         self.duration = duration
@@ -188,6 +190,7 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
         self.stats = stats
         self.hiit = hiit
         self.log = log
+        self.game = game
     }
 
     /// How far from the hitting spot you stood, on average (cm).
@@ -213,7 +216,7 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
         for r in records {
             let s = r.stats
             var f: [String] = [
-                iso.string(from: r.date), r.hiit == nil ? "set" : "hiit", r.layout.rawValue, String(format: "%.2f", r.interval), "\(r.balls)",
+                iso.string(from: r.date), r.game != nil ? "game" : r.hiit == nil ? "set" : "hiit", r.layout.rawValue, String(format: "%.2f", r.interval), "\(r.balls)",
                 "\(s.reps)", "\(s.good)", s.goodRate.map { String(format: "%.1f", $0 * 100) } ?? "",
                 s.averageLock.map { String(format: "%.2f", $0) } ?? "", s.topMiss?.rawValue ?? ""
             ]

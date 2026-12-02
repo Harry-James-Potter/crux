@@ -44,15 +44,19 @@ struct SettingsView: View {
                 Picker("Rounds", selection: $model.settings.rounds) {
                     ForEach(DrillSettings.roundCounts, id: \.self) { n in Text("\(n)").tag(n) }
                 }
-                Toggle("HIIT sounds", isOn: $model.settings.hiitSounds)
             } header: {
                 Text("HIIT")
             } footer: {
                 Text("Each round is as many balls as fit in the work time (\(model.settings.ballsPerRound) at \(Words.seconds(model.settings.interval))). In the last three seconds of a rest, every pod flashes white.")
             }
 
-            Section("Feedback") {
+            Section {
                 Toggle("Lock sound", isOn: $model.settings.lockSound)
+                Toggle("HIIT and game sounds", isOn: $model.settings.hiitSounds)
+            } header: {
+                Text("Feedback")
+            } footer: {
+                Text("HIIT's rounds and rests; a game's new levels and lost lives.")
             }
 
             Section {
@@ -182,7 +186,13 @@ struct SessionRow: View {
                 Text(details).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            if record.tracked, let score = record.stats.score {
+            if let best = record.game.flatMap({ GameState.standings($0.turns).first }) {
+                // A game: the best turn's points, and whose.
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(Words.number(best.turn.points)).font(.title2.weight(.semibold)).monospacedDigit()
+                    Text(best.turn.player).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            } else if record.tracked, let score = record.stats.score {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(Words.points(score)).font(.title2.weight(.semibold))
                     Text("Score").font(.caption).foregroundStyle(.secondary)
@@ -197,6 +207,9 @@ struct SessionRow: View {
 
     private var details: String {
         var parts: [String]
+        if let g = record.game {
+            return ["Game", Words.plural(g.turns.count, "player"), record.layout.title, Words.clock(record.duration)].joined(separator: " · ")
+        }
         if let h = record.hiit {
             parts = ["HIIT", "\(h.rounds.count) × \(h.perRound) balls", record.layout.title, Words.clock(record.duration)]
         } else {
@@ -217,7 +230,12 @@ struct SessionDetail: View {
 
     var body: some View {
         List {
-            if record.tracked, let score = record.stats.score, let b = record.stats.breakdown {
+            if let g = record.game {
+                Section("Results") {
+                    StandingsRows(turns: g.turns, ranks: ranks(g))
+                        .padding(.vertical, 4)
+                }
+            } else if record.tracked, let score = record.stats.score, let b = record.stats.breakdown {
                 Section {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(Words.points(score)).font(.system(size: 48, weight: .semibold))
@@ -256,6 +274,9 @@ struct SessionDetail: View {
                 if let h = record.hiit {
                     LabeledContent("Mode", value: "HIIT · \(Int(h.work)) s work, \(Int(h.rest)) s rest")
                 }
+                if record.game != nil {
+                    LabeledContent("Mode", value: "Game")
+                }
                 LabeledContent("Layout", value: record.layout.title)
                 LabeledContent("Ball every", value: Words.seconds(record.interval))
                 LabeledContent("Balls", value: "\(record.balls)")
@@ -292,9 +313,20 @@ struct SessionDetail: View {
                 }
             }
             if let log = record.log, !log.isEmpty {
-                Section("Balls") {
-                    ForEach(Array(log.enumerated()), id: \.offset) { i, ball in
-                        BallRow(number: i + 1, ball: ball)
+                if let g = record.game {
+                    // A game: each turn's balls under its player.
+                    ForEach(Array(turnBalls(g, log).enumerated()), id: \.offset) { _, part in
+                        Section("\(part.turn.player) · \(Words.number(part.turn.points)) points") {
+                            ForEach(Array(part.balls.enumerated()), id: \.offset) { i, ball in
+                                BallRow(number: i + 1, ball: ball)
+                            }
+                        }
+                    }
+                } else {
+                    Section("Balls") {
+                        ForEach(Array(log.enumerated()), id: \.offset) { i, ball in
+                            BallRow(number: i + 1, ball: ball)
+                        }
                     }
                 }
             }
@@ -302,6 +334,32 @@ struct SessionDetail: View {
         .readableWidth()
         .navigationTitle(Text(record.date, format: .dateTime.day().month().hour().minute()))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The places this game's turns hold in the high scores now.
+    private func ranks(_ g: GameRecord) -> [Int?] {
+        let top = model.highScores
+        return g.turns.indices.map { i in
+            let id = "\(record.id.uuidString)-\(i)"
+            return top.firstIndex { $0.id == id }.map { $0 + 1 }
+        }
+    }
+
+    /// A game's balls, turn by turn.
+    private struct TurnBalls {
+        let turn: GameTurn
+        let balls: [BallRecord]
+    }
+
+    private func turnBalls(_ g: GameRecord, _ log: [BallRecord]) -> [TurnBalls] {
+        var start = 0
+        var parts: [TurnBalls] = []
+        for t in g.turns {
+            let end = min(log.count, start + max(0, t.balls))
+            parts.append(TurnBalls(turn: t, balls: start < end ? Array(log[start ..< end]) : []))
+            start = end
+        }
+        return parts
     }
 }
 

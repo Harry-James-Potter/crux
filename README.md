@@ -17,12 +17,19 @@ Two layouts:
 
 Backhand and elbow balls are played with a pivot forehand, or a backhand (Settings › Pivot on backhand).
 
-Two modes:
+Three modes:
 
 - **Set**: a number of balls (30 by default).
 - **HIIT**: rounds of work and rest (8 rounds, 30 s of work and 15 s of rest by default). A round is as many balls as fit
   in the work time; in the rest the pods go dark, then all flash white in its last three seconds, with a tick for each.
   Two high notes start a round and a low one starts a rest.
+- **Game**: arcade style, for 1 to 6 players (Players: names, racket hands, turn order). Each plays one set in turn
+  with 3 lives: a miss scores nothing and loses one, and the third ends the turn. A good ball scores its points times
+  the run of good balls (×2 from 3 in a row, ×3 from 6, ×4 from 10), and every 5 good balls make a new level, its balls
+  10% faster. Between two turns, 6 seconds to swap, the pods flashing white in the last three. The game's screen shows
+  the turn's points, the run, the level, the lives, and what to beat: the best turn of the game, then the high score.
+  At the end, the results; **High scores** keeps the 10 best turns with their names. A game is judged, so it needs the
+  camera (or the demo player), and it stays out of Progress.
 
 ## Score and progress
 

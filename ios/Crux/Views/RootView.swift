@@ -27,6 +27,8 @@ struct RootView: View {
             case .pods: PodsSheet()
             case .camera: CameraSheet()
             case .follow: FollowSheet()
+            case .players: PlayersSheet()
+            case .highScores: HighScoresSheet()
             }
         }
         .fullScreenCover(isPresented: $model.sessionOpen) {
@@ -179,16 +181,17 @@ struct DrillView: View {
         } label: {
             Tile(title: "Ball every", value: Words.seconds(model.settings.interval))
         }
-        if model.settings.mode == .hiit {
-            hiitTiles
-        } else {
-            setTiles
+        switch model.settings.mode {
+        case .hiit: hiitTiles
+        case .game: gameTiles
+        case .set: setTiles
         }
     }
 
     @ViewBuilder private var start: some View {
         Button(startTitle) { model.startSet() }
             .buttonStyle(ProminentButtonStyle())
+            .disabled(model.settings.mode == .game && !canStartGame)
             .accessibilityIdentifier("start")
         Text(hint)
             .font(.footnote)
@@ -216,6 +219,30 @@ struct DrillView: View {
         } label: {
             Tile(title: "Racket hand", value: model.settings.rightHanded ? "Right" : "Left")
         }
+    }
+
+    /// A game: its players, and the high score.
+    @ViewBuilder private var gameTiles: some View {
+        let players = model.settings.players
+        Button { model.sheet = .players } label: {
+            Tile(title: "Players", value: players.count == 1 ? players[0].name : "\(players.count)")
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("players")
+        Button { model.sheet = .highScores } label: {
+            Tile(title: "High score", value: model.highScores.first.map { Words.number($0.points) } ?? "–")
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("highScores")
+    }
+
+    /// A game needs judging: the camera with the table marked, or the demo player.
+    private var canStartGame: Bool {
+        if model.following {
+            let s = model.shownStatus
+            return s.demo || s.tableMarked
+        }
+        return model.canPlayGame
     }
 
     @ViewBuilder private var hiitTiles: some View {
@@ -252,6 +279,7 @@ struct DrillView: View {
 
     private var startTitle: String {
         if model.settings.mode == .hiit { return "Start HIIT" }
+        if model.settings.mode == .game { return "Start game" }
         return model.shownStatus.demo ? "Start demo" : "Start drill"
     }
 
@@ -269,6 +297,11 @@ struct DrillView: View {
         }
         if st.mode == .hiit {
             return "\(st.rounds) rounds of \(st.ballsPerRound) balls with \(Int(st.rest)) s rest: \(Words.clock(st.hiitLength)) in all."
+        }
+        if st.mode == .game {
+            if !canStartGame { return "A game needs the camera to judge the balls: mark the table first." }
+            let n = st.players.count
+            return n == 1 ? "3 lives, and faster every 5 good balls." : "\(n) players take turns: 3 lives each, faster every 5 good balls."
         }
         if model.demoPlayer { return "The demo player moves for you." }
         if !model.tableMarked { return "Lights only. Mark the table to add the tracker." }

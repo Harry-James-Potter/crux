@@ -17,6 +17,10 @@ final class DrillEngine {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var player: SimulatedPlayer?
     @ObservationIgnored private var playerAt = SimulatedPlayer.ready(rightHanded: true)
+    /// A game: whose turn the demo player plays.
+    @ObservationIgnored private var demoTurn = 0
+    /// How well the demo player plays.
+    @ObservationIgnored var demoLevel: SimulatedPlayer.Level = .average
     @ObservationIgnored private var lastTick = 0.0
 
     private var now: Double { CACurrentMediaTime() }
@@ -25,8 +29,10 @@ final class DrillEngine {
         stopTimer()
         machine = DrillMachine(settings: settings, tracking: tracking || demo, available: available, measuring: measuring)
         self.demo = demo
-        player = demo ? SimulatedPlayer(level: .average, rightHanded: settings.rightHanded, seed: UInt64.random(in: 1 ... 1_000_000)) : nil
-        playerAt = SimulatedPlayer.ready(rightHanded: settings.rightHanded)
+        demoTurn = 0
+        player = demo ? SimulatedPlayer(level: demoLevel, rightHanded: settings.mode == .game ? (settings.players.first?.rightHanded ?? true) : settings.rightHanded,
+                                        seed: UInt64.random(in: 1 ... 1_000_000)) : nil
+        playerAt = SimulatedPlayer.ready(rightHanded: settings.mode == .game ? (settings.players.first?.rightHanded ?? true) : settings.rightHanded)
         machine.start(at: now)
         lastTick = now
         onLights?(machine.lights)
@@ -83,7 +89,15 @@ final class DrillEngine {
         let events = machine.tick(at: t)
         for e in events {
             if case .ball = e, let b = machine.ball {
-                player?.plan(b.shot, interval: machine.settings.interval, tolerance: machine.settings.tolerance, from: playerAt)
+                // A game's next turn: a demo player with that player's racket hand walks in.
+                if demo, let p = machine.play, p.player != demoTurn {
+                    demoTurn = p.player
+                    let players = machine.settings.players
+                    let right = players.indices.contains(p.player) ? players[p.player].rightHanded : machine.settings.rightHanded
+                    player = SimulatedPlayer(level: demoLevel, rightHanded: right, seed: UInt64.random(in: 1 ... 1_000_000))
+                    playerAt = SimulatedPlayer.ready(rightHanded: right)
+                }
+                player?.plan(b.shot, interval: machine.interval, tolerance: machine.settings.tolerance, from: playerAt)
             }
         }
         if machine.lights != before { onLights?(machine.lights) }

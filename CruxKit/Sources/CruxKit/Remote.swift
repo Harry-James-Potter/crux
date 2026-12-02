@@ -31,6 +31,11 @@ public struct LiveSet: Equatable, Codable, Sendable {
     public var ballScore: BallScore?
     /// Your best set's score before this one: the score to beat (the app sets it; nil without one).
     public var best: Double?
+    /// A game: how it stands (nil when not a game), and whether it's between two turns.
+    public var game: GameState?
+    public var changing: Bool?
+    /// A game: the high scores' points when it started, most first (the app sets them), for the turns that make the table.
+    public var tablePoints: [Int]?
 
     public init(_ m: DrillMachine, base: Stances = .standard) {
         phase = m.phase
@@ -55,13 +60,15 @@ public struct LiveSet: Equatable, Codable, Sendable {
         measured = m.measuring ? m.calibrator.result(base: base) : nil
         recentBalls = m.log.isEmpty ? nil : Array(m.log.suffix(10))
         ballScore = m.ball?.judgement != nil && !m.measuring ? m.log.last?.score : nil
+        game = m.play
+        changing = m.game ? m.changing : nil
     }
 
     public var isRunning: Bool { phase == .running }
 
     public var isActive: Bool {
         switch phase {
-        case .countdown, .running, .rest, .paused: return true
+        case .countdown, .running, .rest, .changeover, .paused: return true
         case .idle, .finished: return false
         }
     }

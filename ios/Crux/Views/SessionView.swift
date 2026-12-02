@@ -28,11 +28,11 @@ struct SessionView: View {
         .background(Theme.floor.ignoresSafeArea())
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .alert("End this set?", isPresented: $ending) {
-            Button("End set", role: .destructive) { model.endSet() }
+        .alert(m.game == nil ? "End this set?" : "End this game?", isPresented: $ending) {
+            Button(m.game == nil ? "End set" : "End game", role: .destructive) { model.endSet() }
             Button("Keep playing", role: .cancel) {}
         } message: {
-            Text("The balls you played are saved.")
+            Text(m.game == nil ? "The balls you played are saved." : "The turns played are saved.")
         }
     }
 
@@ -108,7 +108,16 @@ struct SessionView: View {
     /// Beside the table: the score, where you stand (and the camera), the last balls, the buttons.
     private func panel(_ m: LiveSet, _ st: SetStatus, stand: Bool, width: CGFloat) -> some View {
         VStack(spacing: 14) {
-            scoreCard(m)
+            if let g = m.game {
+                if m.phase == .finished {
+                    resultsCard(m, g)
+                } else {
+                    gameCard(m, g)
+                    if g.players.count > 1 { PlayersCard(game: g, changing: m.changing == true) }
+                }
+            } else {
+                scoreCard(m)
+            }
             if stand {
                 if standing(m) {
                     standCard(m, picture: true, width: width)
@@ -144,7 +153,7 @@ struct SessionView: View {
     }
 
     private func tapHint(_ m: LiveSet, _ st: SetStatus) -> some View {
-        Text((m.isRunning || m.phase == .rest) && !st.ready.isEmpty ? "Tap any pod to pause." : " ")
+        Text((m.isRunning || m.phase == .rest || m.phase == .changeover) && !st.ready.isEmpty ? "Tap any pod to pause." : " ")
             .font(.footnote)
             .foregroundStyle(.secondary)
     }
@@ -167,7 +176,7 @@ struct SessionView: View {
                     .glassCapsule()
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(m.isActive ? "End set" : "Close")
+            .accessibilityLabel(m.isActive ? (m.game == nil ? "End set" : "End game") : "Close")
         }
         .padding(.top, 8)
     }
@@ -183,12 +192,13 @@ struct SessionView: View {
                 switch m.phase {
                 case let .countdown(left):
                     Text("\(Int(left.rounded(.up)))").font(bigFont(large)).monospacedDigit()
-                    Text(m.hiit ? "Get ready · \(Words.plural(m.roundsPlanned, "round")) of \(m.ballsPerRound) balls" : "Get ready")
+                    Text(readyLine(m))
                         .font(lineFont(large))
                         .foregroundStyle(.secondary)
                 case .running:
                     if let b = m.ball {
                         if m.hiit { roundLine(m, large: large) }
+                        if let g = m.game { gameLine(g, large: large) }
                         Text(b.shot.place).font(titleFont(large)).lineLimit(1).minimumScaleFactor(0.7)
                         subtitle(m, b, large: large)
                     } else {
@@ -196,16 +206,25 @@ struct SessionView: View {
                     }
                 case .rest:
                     restHeader(m, paused: false, large: large)
+                case .changeover:
+                    changeHeader(m, paused: false, large: large)
                 case .paused:
                     if m.resting {
                         restHeader(m, paused: true, large: large)
+                    } else if m.changing == true {
+                        changeHeader(m, paused: true, large: large)
                     } else {
                         Text("Paused").font(titleFont(large))
                         Text("Tap a pod or Resume.").font(lineFont(large)).foregroundStyle(.secondary)
                     }
                 case .finished:
-                    Text(m.measuring ? "Stance measured" : (m.hiit ? "HIIT done" : "Set done")).font(titleFont(large))
-                    Text(summary(m)).font(lineFont(large)).foregroundStyle(.secondary)
+                    if let g = m.game {
+                        Text("Game over").font(titleFont(large))
+                        Text(Words.gameResult(g.turns)).font(lineFont(large)).foregroundStyle(.secondary).lineLimit(2)
+                    } else {
+                        Text(m.measuring ? "Stance measured" : (m.hiit ? "HIIT done" : "Set done")).font(titleFont(large))
+                        Text(summary(m)).font(lineFont(large)).foregroundStyle(.secondary)
+                    }
                 case .idle:
                     Text(" ").font(titleFont(large))
                 }
@@ -215,12 +234,28 @@ struct SessionView: View {
                 // The iPad: the ball's points, once it's judged (the score is in the panel beside the table).
                 if m.isRunning, let s = m.ballScore {
                     VStack(alignment: .trailing, spacing: 0) {
-                        Text(Words.points(s.total))
+                        // A game: the ball's points times the run.
+                        Text(m.game?.lastPoints.map { gain($0) } ?? Words.points(s.total))
                             .font(titleFont(large))
                             .monospacedDigit()
                             .foregroundStyle(m.ball?.judgement?.good == true ? Theme.good : Theme.bad)
                         Text("points").font(.title3).foregroundStyle(.secondary)
                     }
+                }
+            } else if let g = m.game {
+                // The iPhone, a game: the turn's points, big, with the run's multiplier.
+                if m.phase != .finished, m.changing != true {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(Words.number(g.points))
+                            .font(.system(size: scoreSize, weight: .bold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                        Text(g.multiplier > 1 ? "Points · ×\(g.multiplier)" : "Points")
+                            .font(.footnote.weight(g.multiplier > 1 ? .semibold : .regular))
+                            .foregroundStyle(g.multiplier > 1 ? Theme.accent : Color.secondary)
+                            .lineLimit(1)
+                    }
+                    .fixedSize()
                 }
             } else if standing(m) {
                 // The iPhone: the score, big, with your best to beat.
@@ -248,6 +283,46 @@ struct SessionView: View {
         guard let best = m.best else { return nil }
         let ahead = m.stats.scored >= 10 && (m.stats.score ?? 0) > best
         return (best, ahead, ahead && m.phase == .finished)
+    }
+
+    /// A game: whose turn, the level, the lives left.
+    private func gameLine(_ g: GameState, large: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text("\(g.name) · Level \(g.level)").lineLimit(1)
+            Lives(left: g.lives, size: large ? 18 : 13)
+        }
+        .font(smallFont(large))
+        .foregroundStyle(Theme.accent)
+    }
+
+    /// A game, between two turns: the turn just played, the seconds left, and who's next.
+    @ViewBuilder
+    private func changeHeader(_ m: LiveSet, paused: Bool, large: Bool) -> some View {
+        let g = m.game
+        Text(turnOverLine(g, paused: paused))
+            .font(smallFont(large))
+            .foregroundStyle(Theme.accent)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        Text("\(Int((g?.changeLeft ?? 0).rounded(.up)))").font(bigFont(large)).monospacedDigit()
+        Text("Next: \(g?.name ?? "")").font(lineFont(large)).foregroundStyle(.secondary).lineLimit(1)
+    }
+
+    /// A ball's points in a game: "+172", or "0" for a miss.
+    private func gain(_ n: Int) -> String { n > 0 ? "+" + Words.number(n) : "0" }
+
+    /// The countdown's line: HIIT's rounds, a game's first player.
+    private func readyLine(_ m: LiveSet) -> String {
+        if m.hiit { return "Get ready · \(Words.plural(m.roundsPlanned, "round")) of \(m.ballsPerRound) balls" }
+        if let g = m.game, g.players.count > 1 { return "Get ready, \(g.name)" }
+        return "Get ready"
+    }
+
+    /// A game between two turns: "Turn over · Player 1 · 1,240".
+    private func turnOverLine(_ g: GameState?, paused: Bool) -> String {
+        var line = paused ? "Turn over · paused" : "Turn over"
+        if let last = g?.turns.last { line += " · \(last.player) · \(Words.number(last.points))" }
+        return line
     }
 
     /// HIIT: the round, and the work left in it.
@@ -318,33 +393,94 @@ struct SessionView: View {
     /// The iPhone's counts under the table.
     private func counts(_ m: LiveSet) -> some View {
         VStack(spacing: 12) {
-            HStack(alignment: .top) {
-                if standing(m) {
-                    // The score is at the top; here, the last ball's points.
-                    let last = m.recentBalls?.last
-                    count(last.map { Words.points($0.score.total) } ?? "–", "Last ball",
-                          color: last.map { $0.misses.isEmpty ? Theme.good : Theme.bad } ?? .primary)
-                    count(m.stats.goodRate.map { Words.percent($0) } ?? "–", "Good", color: Theme.good)
-                    count("\(m.stats.reps)", "Reps")
-                } else if m.tracking {
-                    count("\(m.stats.reps)", "Reps")
-                    count(m.stats.goodRate.map { Words.percent($0) } ?? "–", "Good", color: Theme.good)
-                } else {
-                    count("\(m.balls)", "Balls")
-                }
-                count(Words.clock(m.clock), "Time")
-            }
-            if m.hiit {
-                Divider()
-                rounds(m, large: false)
-            } else if m.tracking {
-                Divider()
-                lastTen(m)
+            if let g = m.game {
+                gameCounts(m, g)
+            } else {
+                setCounts(m)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .floorCard()
+    }
+
+    /// A game's counts: the last ball's points, the run, the level, the lives, and what this turn plays for; between
+    /// turns and at the end, the results.
+    @ViewBuilder
+    private func gameCounts(_ m: LiveSet, _ g: GameState) -> some View {
+        if m.phase == .finished || m.changing == true {
+            VStack(alignment: .leading, spacing: 10) {
+                CardTitle(m.phase == .finished ? "Results" : "So far")
+                StandingsRows(turns: g.turns, ranks: ranks(m, g))
+            }
+        } else {
+            HStack(alignment: .top) {
+                count(g.lastPoints.map { gain($0) } ?? "–", "Last ball", color: g.lastPoints.map { $0 > 0 ? Theme.good : Theme.bad } ?? .primary)
+                count("×\(g.multiplier)", "\(g.combo) in a row", color: g.multiplier > 1 ? Theme.accent : .primary)
+                count("\(g.level)", "Level")
+                livesCount(g, large: false)
+            }
+            Divider()
+            goalLine(m, g, large: false)
+        }
+    }
+
+    private func livesCount(_ g: GameState, large: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Lives(left: g.lives, size: large ? 24 : 19)
+                .padding(.vertical, large ? 8 : 7)
+            Text("Lives").font(large ? Font.subheadline : Font.footnote).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What the turn plays for: the best turn of the game, the high score, or a new high score.
+    private func goalLine(_ m: LiveSet, _ g: GameState, large: Bool) -> some View {
+        let goal = g.goal(table: m.tablePoints ?? [])
+        return HStack(spacing: 8) {
+            Image(systemName: goal == .best ? "trophy.fill" : "flag.checkered")
+            Text(goal?.words ?? "Set the first high score").fontWeight(goal == .best ? .semibold : .regular)
+            Spacer(minLength: 0)
+            if g.players.count > 1, !large {
+                Text("Turn \(g.player + 1) of \(g.players.count)")
+            }
+        }
+        .font(large ? Font.title3 : Font.footnote)
+        .foregroundStyle(goal == .best ? Theme.good : Color.secondary)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Where each turn of the game ranks in the high scores it started with.
+    private func ranks(_ m: LiveSet, _ g: GameState) -> [Int?] { HighScores.ranks(g.turns, among: m.tablePoints ?? []) }
+
+    /// A set's counts: the last ball, the good rate, reps, time; HIIT's rounds or the last ten balls.
+    @ViewBuilder
+    private func setCounts(_ m: LiveSet) -> some View {
+        HStack(alignment: .top) {
+            if standing(m) {
+                // The score is at the top; here, the last ball's points.
+                let last = m.recentBalls?.last
+                count(last.map { Words.points($0.score.total) } ?? "–", "Last ball",
+                      color: last.map { $0.misses.isEmpty ? Theme.good : Theme.bad } ?? .primary)
+                count(m.stats.goodRate.map { Words.percent($0) } ?? "–", "Good", color: Theme.good)
+                count("\(m.stats.reps)", "Reps")
+            } else if m.tracking {
+                count("\(m.stats.reps)", "Reps")
+                count(m.stats.goodRate.map { Words.percent($0) } ?? "–", "Good", color: Theme.good)
+            } else {
+                count("\(m.balls)", "Balls")
+            }
+            count(Words.clock(m.clock), "Time")
+        }
+        if m.hiit {
+            Divider()
+            rounds(m, large: false)
+        } else if m.tracking {
+            Divider()
+            lastTen(m)
+        }
     }
 
     private func count(_ value: String, _ title: String, color: Color = .primary, large: Bool = false) -> some View {
@@ -468,6 +604,54 @@ struct SessionView: View {
         .floorCard()
     }
 
+    /// The iPad, a game: whose turn, the turn's points with the run's multiplier, the last ball, the run, the level, the
+    /// lives, and what the turn plays for.
+    private func gameCard(_ m: LiveSet, _ g: GameState) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(g.name).font(.title2.weight(.bold)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text("Level \(g.level)").font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(Words.number(g.points))
+                    .font(.system(size: heroSize, weight: .semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Points").font(.title3).foregroundStyle(.secondary)
+                    if g.multiplier > 1 {
+                        Text("×\(g.multiplier)").font(.title3.weight(.bold)).foregroundStyle(Theme.accent)
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(alignment: .top) {
+                count(g.lastPoints.map { gain($0) } ?? "–", "Last ball", color: g.lastPoints.map { $0 > 0 ? Theme.good : Theme.bad } ?? .primary,
+                      large: true)
+                count("\(g.combo)", "In a row", color: g.multiplier > 1 ? Theme.accent : .primary, large: true)
+                livesCount(g, large: true)
+            }
+            Divider()
+            goalLine(m, g, large: true)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .floorCard()
+    }
+
+    /// The iPad, a game over: the results, with the turns that made the high scores.
+    private func resultsCard(_ m: LiveSet, _ g: GameState) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardTitle("Results")
+            StandingsRows(turns: g.turns, ranks: ranks(m, g), large: true)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .floorCard()
+    }
+
     /// Where you stand against the ball's hitting spot, and how far, with where you stood for the last balls; the
     /// camera beside it when following (portrait). `width`: the card's.
     private func standCard(_ m: LiveSet, picture showPicture: Bool, width: CGFloat) -> some View {
@@ -536,7 +720,7 @@ struct SessionView: View {
     @ViewBuilder
     private func buttons(_ m: LiveSet) -> some View {
         switch m.phase {
-        case .running, .rest:
+        case .running, .rest, .changeover:
             HStack(spacing: 10) {
                 Button("Pause") { model.pauseSet() }.buttonStyle(ProminentButtonStyle())
                 Button("Stop") { ending = true }.buttonStyle(GlassButtonStyle())
@@ -561,7 +745,7 @@ struct SessionView: View {
             } else {
                 HStack(spacing: 10) {
                     Button("Done") { model.closeSession() }.buttonStyle(ProminentButtonStyle())
-                    Button("Again") { model.startSet() }.buttonStyle(GlassButtonStyle(tint: Theme.accent))
+                    Button(m.game == nil ? "Again" : "Play again") { model.startSet() }.buttonStyle(GlassButtonStyle(tint: Theme.accent))
                 }
             }
         }
@@ -577,7 +761,10 @@ struct SessionView: View {
     }
 
     private func tableLabel(_ m: LiveSet) -> String {
-        if m.phase == .rest { return m.lights.values.contains(.cue) ? "Rest, every pod flashes white" : "Rest, the pods are off" }
+        if m.phase == .rest || m.phase == .changeover {
+            let what = m.phase == .rest ? "Rest" : "Turn over"
+            return m.lights.values.contains(.cue) ? "\(what), every pod flashes white" : "\(what), the pods are off"
+        }
         guard let b = m.ball, m.isRunning else { return "The table from above" }
         return "Ball from \(b.from?.name.lowercased() ?? "the middle") to \(b.target.name.lowercased()): \(b.shot.place.lowercased())"
     }

@@ -230,6 +230,57 @@ final class CruxUITests: XCTestCase {
         keep(app, "progress-7-balls")
     }
 
+    /// A game of two demo players who miss often, so the turns end soon: the drill page, the players, a turn, the
+    /// changeover, the results, the high scores, and the game in Activity.
+    func testGame() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-Game", "-Sloppy"]
+        app.launch()
+        let start = app.buttons["start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        keep(app, "game-1-drill")
+        let players = app.buttons["players"]
+        if players.waitForExistence(timeout: 5) {
+            players.tap()
+            sleep(1)
+            keep(app, "game-2-players")
+            let done = app.buttons["Done"].firstMatch
+            if done.waitForExistence(timeout: 5) { done.tap() }
+            sleep(1)
+        }
+        start.tap()
+        XCTAssertTrue(labelled(app, "Player 1 · Level").waitForExistence(timeout: 20))
+        sleep(3)
+        keep(app, "game-3-turn")
+        XCTAssertTrue(labelled(app, "Next: Player 2").waitForExistence(timeout: 150))
+        keep(app, "game-4-changeover")
+        XCTAssertTrue(labelled(app, "Player 2 · Level").waitForExistence(timeout: 30))
+        keep(app, "game-5-player-2")
+        XCTAssertTrue(labelled(app, "Game over").waitForExistence(timeout: 150))
+        sleep(1)
+        keep(app, "game-6-over")
+        let done = app.buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 5) { done.tap() }
+        sleep(1)
+        let high = app.buttons["highScores"]
+        if high.waitForExistence(timeout: 5) {
+            high.tap()
+            sleep(1)
+            keep(app, "game-7-high-scores")
+            let close = app.buttons["Done"].firstMatch
+            if close.waitForExistence(timeout: 5) { close.tap() }
+            sleep(1)
+        }
+        if openTab(app, "Activity") {
+            let row = app.cells.firstMatch
+            if row.waitForExistence(timeout: 5) {
+                row.tap()
+                sleep(1)
+                keep(app, "game-8-detail")
+            }
+        }
+    }
+
     func testDarkSet() {
         let app = XCUIApplication()
         app.launchArguments = ["-UITesting", "-Dark"]

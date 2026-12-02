@@ -12,7 +12,7 @@ final class AppModel {
     }
 
     enum Sheet: String, Identifiable {
-        case pods, camera, follow
+        case pods, camera, follow, players, highScores
         var id: String { rawValue }
     }
 
@@ -56,6 +56,8 @@ final class AppModel {
     @ObservationIgnored private let defaults = UserDefaults.standard
     /// Your best score before the set on show: the best of the sets with 10 balls scored or more.
     private var bestBefore: Double?
+    /// The high scores' points when the game on show started.
+    private var tableBefore: [Int] = []
     /// UI tests: nothing saved or loaded, no Bluetooth or camera, the demo player on.
     let testing = ProcessInfo.processInfo.arguments.contains("-UITesting")
 
@@ -76,6 +78,12 @@ final class AppModel {
                 s.work = 10
                 s.rest = 6
                 s.rounds = 3
+            }
+            if args.contains("-Game") {
+                // Two players; with -Sloppy, demo players who miss often, so the turns end soon.
+                s.mode = .game
+                s.interval = 1.0
+                s.players = [GamePlayer(name: "Player 1"), GamePlayer(name: "Player 2", rightHanded: false)]
             }
             settings = s
             placement = Placement()
@@ -108,6 +116,7 @@ final class AppModel {
         follower.onState = { [weak self] s in self?.followed(s) }
         follower.onEnd = { [weak self] in self?.followingEnded() }
         camera.onPicture = { [weak self] jpeg, body in self?.sendPicture(jpeg, body) }
+        if testing, args.contains("-Sloppy") { engine.demoLevel = .sloppy }
         if testing, args.contains("-Following") {
             // The UI tests: follow this app's own set, through the wire format as the network would carry it.
             DispatchQueue.main.async { [weak self] in self?.followItself() }
@@ -277,6 +286,8 @@ final class AppModel {
             sessionOpen = true
             return
         }
+        // A game is judged: without the camera (or the demo player), it doesn't start.
+        if settings.mode == .game, !measuring, !canPlayGame { return }
         stopPlacing()
         let tracking = homography != nil && !demoPlayer && camera.access != .denied && camera.access != .unavailable
         if tracking, !cameraForSession {
@@ -285,6 +296,7 @@ final class AppModel {
         }
         self.measuring = measuring
         bestBefore = bestScore
+        tableBefore = highScores.map(\.points)
         engine.begin(settings: settings, tracking: tracking, available: availableSpots, demo: demoPlayer, measuring: measuring)
         sessionOpen = true
     }
@@ -353,7 +365,7 @@ final class AppModel {
             return
         }
         switch engine.machine.phase {
-        case .running, .rest:
+        case .running, .rest, .changeover:
             engine.pause()
         case .paused:
             engine.resume()
@@ -376,7 +388,11 @@ final class AppModel {
             place = { h.apply(Vec2($0.x, $0.y)) }
         }
         let hips = body.hips.flatMap(place)
-        let wrist = body.wrist(rightHanded: settings.rightHanded).flatMap(place)
+        // A game: the racket hand of the player whose turn it is.
+        let players = engine.machine.settings.players
+        let right = engine.machine.play.flatMap { players.indices.contains($0.player) ? players[$0.player].rightHanded : nil }
+            ?? settings.rightHanded
+        let wrist = body.wrist(rightHanded: right).flatMap(place)
         if hips != nil { lastSeen = body.time }
         engine.see(Pose(time: body.time, hips: hips, wrist: wrist))
     }
@@ -413,6 +429,12 @@ final class AppModel {
                 if settings.hiitSounds, !testing { tones.rest() }
             case .cue:
                 if settings.hiitSounds, !testing { tones.tick() }
+            case .levelUp:
+                if settings.hiitSounds, !testing { tones.work() }
+            case .lifeLost:
+                if settings.hiitSounds, !testing { tones.rest() }
+            case .turnOver:
+                break
             case .finished:
                 if !measuring, let r = engine.machine.record(date: Date()) {
                     sessions.insert(r, at: 0)
@@ -446,15 +468,24 @@ extension AppModel {
         return localLive
     }
 
-    /// This device's set, with your best score to beat.
+    /// This device's set, with your best score to beat (a game: the high scores it started with).
     private var localLive: LiveSet {
         var live = LiveSet(engine.machine, base: settings.stances)
         live.best = bestBefore
+        live.tablePoints = live.game == nil ? nil : tableBefore
         return live
     }
 
+    /// The best turns of every game kept.
+    var highScores: [HighScore] { HighScores.top(sessions) }
+
+    /// A game needs the camera to judge the balls (or the demo player).
+    var canPlayGame: Bool {
+        demoPlayer || (tableMarked && camera.access != .denied && camera.access != .unavailable)
+    }
+
     var bestScore: Double? {
-        sessions.filter { $0.tracked && $0.stats.scored >= 10 }.compactMap(\.stats.score).max()
+        sessions.filter { $0.tracked && $0.game == nil && $0.stats.scored >= 10 }.compactMap(\.stats.score).max()
     }
 
     var shownStatus: SetStatus {
@@ -548,7 +579,7 @@ extension AppModel {
             settings = settings.withDrill(from: s)
             startLocalSet(measuring: true)
         case .pause:
-            if m.phase == .running || m.phase == .rest { engine.pause() }
+            if m.phase == .running || m.phase == .rest || m.phase == .changeover { engine.pause() }
         case .resume:
             if m.phase == .paused { engine.resume() }
         case .stop:
