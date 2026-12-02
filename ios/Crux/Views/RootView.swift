@@ -198,7 +198,7 @@ struct DrillView: View {
 
     private var startTitle: String {
         if model.settings.mode == .hiit { return "Start HIIT" }
-        return model.demoPlayer ? "Start demo" : "Start drill"
+        return model.shownStatus.demo ? "Start demo" : "Start drill"
     }
 
     private var podsColor: Color {
@@ -210,7 +210,7 @@ struct DrillView: View {
         let st = model.settings
         if model.following {
             let s = model.shownStatus
-            return "The set runs on the \(model.follower.device): \(s.pods.lowercased()), "
+            return "The set runs on the \(model.follower.device): \(s.ready.isEmpty ? "no pods" : s.pods), "
                 + (s.demo ? "demo player." : s.tableMarked ? "camera ready." : "lights only.")
         }
         if st.mode == .hiit {
