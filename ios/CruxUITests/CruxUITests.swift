@@ -178,6 +178,19 @@ final class CruxUITests: XCTestCase {
         }
     }
 
+    /// The opening: Crux's stars on the night sky, then the drill page after a tap.
+    func testLaunch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-Launch"]
+        app.launch()
+        let opening = app.descendants(matching: .any)["launch"]
+        XCTAssertTrue(opening.waitForExistence(timeout: 10))
+        sleep(2)
+        keep(app, "0-launch")
+        opening.tap()
+        XCTAssertTrue(app.buttons["start"].waitForExistence(timeout: 10))
+    }
+
     /// Progress, over sets played on the last weeks; a set's page with its points, ball by ball.
     func testProgress() {
         let app = XCUIApplication()

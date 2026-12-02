@@ -5,15 +5,28 @@ import UIKit
 struct CruxApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel()
+    /// The opening plays once, as the app starts (not in the UI tests, unless they ask with -Launch).
+    @State private var opening = !CruxApp.arguments.contains("-UITesting") || CruxApp.arguments.contains("-Launch")
+
+    private static let arguments = ProcessInfo.processInfo.arguments
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(model)
-                .tint(Theme.accent)
-                .preferredColorScheme(model.appearance.scheme)
-                .onAppear { model.activate() }
-                .onChange(of: model.needsPortrait, initial: true) { _, upright in Orientation.keep(upright: upright) }
+            ZStack {
+                RootView()
+                if opening {
+                    LaunchView(holds: CruxApp.arguments.contains("-Launch")) {
+                        withAnimation(.easeOut(duration: 0.45)) { opening = false }
+                    }
+                    .transition(.opacity)
+                    .zIndex(1)
+                }
+            }
+            .environment(model)
+            .tint(Theme.accent)
+            .preferredColorScheme(model.appearance.scheme)
+            .onAppear { model.activate() }
+            .onChange(of: model.needsPortrait, initial: true) { _, upright in Orientation.keep(upright: upright) }
         }
     }
 }

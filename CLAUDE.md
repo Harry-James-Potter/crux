@@ -46,7 +46,8 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - `swift test` in `CruxKit/` runs on Linux too; use it first. CI tests CruxKit on Linux on every push, and builds the
   app for the simulator when the commit message has `[ios]`: the UI tests run on an iPhone and an iPad simulator, and
   their screenshots (the iPad's named `ipad-…`) go to the `ci/screens` branch. UI tests launch with `-UITesting`
-  (nothing saved, the demo player), and `-HIIT`, `-Dark`, `-Following`, `-History` (sets over the last weeks).
+  (nothing saved, the demo player, no opening), and `-HIIT`, `-Dark`, `-Following`, `-History` (sets over the last
+  weeks), `-Launch` (the opening, held until tapped).
 - `[testflight]` in a commit message sends that commit to TestFlight once CI passes (release.yml). The repository is
   public and so are the workflow's logs: keep names, the team ID and anything from the build out of them.
 - The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias
@@ -56,7 +57,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 
 ## Look and words
 
-- iOS 26 design (Liquid Glass), system font. The CRUX wordmark is Futura Medium in capitals spaced 0.42 em.
+- iOS 26 design (Liquid Glass), system font. The CRUX wordmark is Futura Medium in capitals spaced 0.42 em. The app opens
+  on the prototype's opening (`LaunchView`, about 2 s, a tap skips it): the night sky (`#040508` to `#14151D`, also the
+  system's launch screen), Crux's stars, a pod lighting up, the wordmark.
 - Light by default; Settings › Appearance chooses Light, Dark or Automatic. Teal `#00827C` (`#4DA8A3` as a tint in Dark)
   is the one accent: the tint of every control and the fill of primary actions (`ProminentButtonStyle`). The table is
   black on the floor (`#EEF1F5` light, `#161D2A` dark). Pod colours, on the pods and on screen: the ball's line blue
