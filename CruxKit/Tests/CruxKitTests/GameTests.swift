@@ -2,11 +2,12 @@ import XCTest
 @testable import CruxKit
 
 final class GameTests: XCTestCase {
-    private func settings(_ players: [GamePlayer], interval: Double = 1.25) -> DrillSettings {
+    private func settings(_ players: [GamePlayer], interval: Double = 1.25, warmUp: Int = 10) -> DrillSettings {
         var s = DrillSettings()
         s.mode = .game
         s.players = players
         s.interval = interval
+        s.warmUp = warmUp
         return s
     }
 
@@ -99,6 +100,9 @@ final class GameTests: XCTestCase {
         // The demo players get runs and levels.
         XCTAssertGreaterThanOrEqual(p.turns.map(\.bestCombo).max() ?? 0, 3)
         XCTAssertGreaterThan(levels, 0)
+        // Each turn started with its ten warm-up balls, which aren't kept with the turn.
+        XCTAssertEqual(events.filter { $0 == .warmUpDone }.count, 2)
+        XCTAssertEqual(m.balls, m.log.count + 2 * 10)
         // Each turn again from its balls: three misses end it, and good balls score their points times the run.
         var start = 0
         for turn in p.turns {
@@ -131,7 +135,7 @@ final class GameTests: XCTestCase {
     }
 
     func testStoppingDuringATurnKeepsIt() throws {
-        var m = DrillMachine(settings: settings([GamePlayer(name: "Player 1"), GamePlayer(name: "Player 2")]), tracking: true, seed: 9)
+        var m = DrillMachine(settings: settings([GamePlayer(name: "Player 1"), GamePlayer(name: "Player 2")], warmUp: 0), tracking: true, seed: 9)
         var sim = SimulatedPlayer(level: .accurate, seed: 10)
         var at = SimulatedPlayer.ready(rightHanded: true)
         var t = 0.0
@@ -151,6 +155,37 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(turns.count, 1)
         XCTAssertEqual(turns.first?.balls, m.balls)
         XCTAssertEqual(turns.first?.player, "Player 1")
+    }
+
+    func testTheWarmUpDoesNotCount() throws {
+        var m = DrillMachine(settings: settings([GamePlayer(name: "Player 1"), GamePlayer(name: "Player 2")]), tracking: true, seed: 5)
+        var events: [DrillEvent] = []
+        var livesInWarmUp: Set<Int> = []
+        var t = 0.0
+        m.start(at: t)
+        XCTAssertEqual(m.play?.warmUpLeft, 10)
+        while m.phase != .finished, t < 300 {
+            t += 1.0 / 60
+            for e in m.tick(at: t) {
+                events.append(e)
+                if case .judged = e, let g = m.play, g.warming {
+                    livesInWarmUp.insert(g.lives)
+                    // No points for a warm-up ball, even after the first turn.
+                    XCTAssertNil(LiveSet(m).ballScore)
+                }
+            }
+        }
+        // Nobody plays, so every ball is missed: the ten balls of each warm-up cost nothing, then three misses end the turn.
+        let p = try XCTUnwrap(m.play)
+        XCTAssertEqual(m.phase, .finished)
+        XCTAssertEqual(livesInWarmUp, [GameRules.lives])
+        XCTAssertEqual(p.turns.map(\.balls), [3, 3])
+        XCTAssertEqual(p.turns.map(\.points), [0, 0])
+        XCTAssertEqual(m.balls, 2 * (10 + 3))
+        XCTAssertEqual(m.log.count, 6)
+        XCTAssertEqual(m.stats.reps, 6)
+        XCTAssertEqual(events.filter { $0 == .warmUpDone }.count, 2)
+        XCTAssertEqual(events.filter { if case .lifeLost = $0 { return true } else { return false } }.count, 6)
     }
 
     func testAGameNeedsTheCamera() {
@@ -255,11 +290,18 @@ final class GameTests: XCTestCase {
     func testSettingsAndTheLiveGame() throws {
         let old = try JSONDecoder().decode(DrillSettings.self, from: Data(#"{"mode":"hiit","interval":1.5}"#.utf8))
         XCTAssertEqual(old.players.map(\.name), ["Player 1"])
+        XCTAssertEqual(old.warmUp, 10)
+        XCTAssertEqual(try JSONDecoder().decode(DrillSettings.self, from: Data(#"{"warmUp":99}"#.utf8)).warmUp, 30)
+        XCTAssertEqual(try JSONDecoder().decode(DrillSettings.self, from: Data(#"{"warmUp":-5}"#.utf8)).warmUp, 0)
         let s = settings([GamePlayer(name: "Player 1"), GamePlayer(name: "Player 2", rightHanded: false)])
         let back = try JSONDecoder().decode(DrillSettings.self, from: JSONEncoder().encode(s))
         XCTAssertEqual(back.players, s.players)
         XCTAssertEqual(back.mode, .game)
         XCTAssertEqual(DrillSettings().withDrill(from: s).players, s.players)
+        var short = s
+        short.warmUp = 20
+        XCTAssertEqual(DrillSettings().withDrill(from: short).warmUp, 20)
+        XCTAssertEqual(try JSONDecoder().decode(DrillSettings.self, from: JSONEncoder().encode(short)).warmUp, 20)
         // The set screen's copy, as it goes over the network.
         var m = DrillMachine(settings: s, tracking: true, seed: 2)
         m.start(at: 0)

@@ -19,8 +19,6 @@ final class DrillEngine {
     @ObservationIgnored private var playerAt = SimulatedPlayer.ready(rightHanded: true)
     /// A game: whose turn the demo player plays.
     @ObservationIgnored private var demoTurn = 0
-    /// How well the demo player plays.
-    @ObservationIgnored var demoLevel: SimulatedPlayer.Level = .average
     @ObservationIgnored private var lastTick = 0.0
 
     private var now: Double { CACurrentMediaTime() }
@@ -30,7 +28,7 @@ final class DrillEngine {
         machine = DrillMachine(settings: settings, tracking: tracking || demo, available: available, measuring: measuring)
         self.demo = demo
         demoTurn = 0
-        player = demo ? SimulatedPlayer(level: demoLevel, rightHanded: settings.mode == .game ? (settings.players.first?.rightHanded ?? true) : settings.rightHanded,
+        player = demo ? SimulatedPlayer(level: .average, rightHanded: settings.mode == .game ? (settings.players.first?.rightHanded ?? true) : settings.rightHanded,
                                         seed: UInt64.random(in: 1 ... 1_000_000)) : nil
         playerAt = SimulatedPlayer.ready(rightHanded: settings.mode == .game ? (settings.players.first?.rightHanded ?? true) : settings.rightHanded)
         machine.start(at: now)
@@ -94,7 +92,7 @@ final class DrillEngine {
                     demoTurn = p.player
                     let players = machine.settings.players
                     let right = players.indices.contains(p.player) ? players[p.player].rightHanded : machine.settings.rightHanded
-                    player = SimulatedPlayer(level: demoLevel, rightHanded: right, seed: UInt64.random(in: 1 ... 1_000_000))
+                    player = SimulatedPlayer(level: .average, rightHanded: right, seed: UInt64.random(in: 1 ... 1_000_000))
                     playerAt = SimulatedPlayer.ready(rightHanded: right)
                 }
                 player?.plan(b.shot, interval: machine.interval, tolerance: machine.settings.tolerance, from: playerAt)

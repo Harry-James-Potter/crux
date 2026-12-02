@@ -80,9 +80,9 @@ final class AppModel {
                 s.rounds = 3
             }
             if args.contains("-Game") {
-                // Two players; with -Sloppy, demo players who miss often, so the turns end soon.
+                // Two players, a short warm-up.
                 s.mode = .game
-                s.interval = 1.0
+                s.warmUp = 5
                 s.players = [GamePlayer(name: "Player 1"), GamePlayer(name: "Player 2", rightHanded: false)]
             }
             settings = s
@@ -116,7 +116,6 @@ final class AppModel {
         follower.onState = { [weak self] s in self?.followed(s) }
         follower.onEnd = { [weak self] in self?.followingEnded() }
         camera.onPicture = { [weak self] jpeg, body in self?.sendPicture(jpeg, body) }
-        if testing, args.contains("-Sloppy") { engine.demoLevel = .sloppy }
         if testing, args.contains("-Following") {
             // The UI tests: follow this app's own set, through the wire format as the network would carry it.
             DispatchQueue.main.async { [weak self] in self?.followItself() }
@@ -429,7 +428,8 @@ final class AppModel {
                 if settings.hiitSounds, !testing { tones.rest() }
             case .cue:
                 if settings.hiitSounds, !testing { tones.tick() }
-            case .levelUp:
+            case .warmUpDone, .levelUp:
+                // The turn starts counting; a new level.
                 if settings.hiitSounds, !testing { tones.work() }
             case .lifeLost:
                 if settings.hiitSounds, !testing { tones.rest() }

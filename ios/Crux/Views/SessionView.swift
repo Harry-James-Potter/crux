@@ -246,11 +246,12 @@ struct SessionView: View {
                 // The iPhone, a game: the turn's points, big, with the run's multiplier.
                 if m.phase != .finished, m.changing != true {
                     VStack(alignment: .trailing, spacing: 0) {
-                        Text(Words.number(g.points))
+                        Text(g.warming ? "\(g.warmUpLeft)" : Words.number(g.points))
                             .font(.system(size: scoreSize, weight: .bold))
                             .monospacedDigit()
+                            .foregroundStyle(g.warming ? Theme.accent : Color.primary)
                             .lineLimit(1)
-                        Text(g.multiplier > 1 ? "Points · ×\(g.multiplier)" : "Points")
+                        Text(g.warming ? "Warm-up left" : (g.multiplier > 1 ? "Points · ×\(g.multiplier)" : "Points"))
                             .font(.footnote.weight(g.multiplier > 1 ? .semibold : .regular))
                             .foregroundStyle(g.multiplier > 1 ? Theme.accent : Color.secondary)
                             .lineLimit(1)
@@ -285,11 +286,11 @@ struct SessionView: View {
         return (best, ahead, ahead && m.phase == .finished)
     }
 
-    /// A game: whose turn, the level, the lives left.
+    /// A game: whose turn, and the warm-up, or the level and the lives left.
     private func gameLine(_ g: GameState, large: Bool) -> some View {
         HStack(spacing: 8) {
-            Text("\(g.name) · Level \(g.level)").lineLimit(1)
-            Lives(left: g.lives, size: large ? 18 : 13)
+            Text(g.warming ? "\(g.name) · Warm-up" : "\(g.name) · Level \(g.level)").lineLimit(1)
+            if !g.warming { Lives(left: g.lives, size: large ? 18 : 13) }
         }
         .font(smallFont(large))
         .foregroundStyle(Theme.accent)
@@ -314,8 +315,9 @@ struct SessionView: View {
     /// The countdown's line: HIIT's rounds, a game's first player.
     private func readyLine(_ m: LiveSet) -> String {
         if m.hiit { return "Get ready · \(Words.plural(m.roundsPlanned, "round")) of \(m.ballsPerRound) balls" }
-        if let g = m.game, g.players.count > 1 { return "Get ready, \(g.name)" }
-        return "Get ready"
+        guard let g = m.game else { return "Get ready" }
+        let who = g.players.count > 1 ? "Get ready, \(g.name)" : "Get ready"
+        return g.warming ? who + " · \(Words.plural(g.warmUp, "ball")) of warm-up" : who
     }
 
     /// A game between two turns: "Turn over · Player 1 · 1,240".
@@ -415,8 +417,14 @@ struct SessionView: View {
             }
         } else {
             HStack(alignment: .top) {
-                count(g.lastPoints.map { gain($0) } ?? "–", "Last ball", color: g.lastPoints.map { $0 > 0 ? Theme.good : Theme.bad } ?? .primary)
-                count("×\(g.multiplier)", "\(g.combo) in a row", color: g.multiplier > 1 ? Theme.accent : .primary)
+                if g.warming {
+                    // The warm-up: at the drill's speed, nothing counts yet.
+                    count("\(g.warmUpLeft)", "Warm-up left", color: Theme.accent)
+                    count(Words.seconds(m.settings.interval), "Ball every")
+                } else {
+                    count(g.lastPoints.map { gain($0) } ?? "–", "Last ball", color: g.lastPoints.map { $0 > 0 ? Theme.good : Theme.bad } ?? .primary)
+                    count("×\(g.multiplier)", "\(g.combo) in a row", color: g.multiplier > 1 ? Theme.accent : .primary)
+                }
                 count("\(g.level)", "Level")
                 livesCount(g, large: false)
             }
@@ -614,15 +622,22 @@ struct SessionView: View {
                 Text("Level \(g.level)").font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(Words.number(g.points))
+                Text(g.warming ? "\(g.warmUpLeft)" : Words.number(g.points))
                     .font(.system(size: heroSize, weight: .semibold))
                     .monospacedDigit()
+                    .foregroundStyle(g.warming ? Theme.accent : Color.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Points").font(.title3).foregroundStyle(.secondary)
-                    if g.multiplier > 1 {
-                        Text("×\(g.multiplier)").font(.title3.weight(.bold)).foregroundStyle(Theme.accent)
+                    if g.warming {
+                        // The warm-up: at the drill's speed, nothing counts yet.
+                        Text("Warm-up").font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Text(g.warmUpLeft == 1 ? "ball left" : "balls left").font(.title3).foregroundStyle(.secondary)
+                    } else {
+                        Text("Points").font(.title3).foregroundStyle(.secondary)
+                        if g.multiplier > 1 {
+                            Text("×\(g.multiplier)").font(.title3.weight(.bold)).foregroundStyle(Theme.accent)
+                        }
                     }
                 }
             }

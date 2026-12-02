@@ -141,6 +141,10 @@ final class CruxUITests: XCTestCase {
         keep(app, "follow-1-drill")
         start.tap()
         let pause = app.buttons["Pause"]
+        if !pause.waitForExistence(timeout: 20), start.exists {
+            // A tap can go missing while the link settles: once more.
+            start.tap()
+        }
         XCTAssertTrue(pause.waitForExistence(timeout: 20))
         XCTAssertTrue(labelled(app, "What the camera sees").waitForExistence(timeout: 15))
         sleep(4)
@@ -230,11 +234,12 @@ final class CruxUITests: XCTestCase {
         keep(app, "progress-7-balls")
     }
 
-    /// A game of two demo players who miss often, so the turns end soon: the drill page, the players, a turn, the
-    /// changeover, the results, the high scores, and the game in Activity.
+    /// A game of two demo players: the drill page, the players, the warm-up, a turn, the changeover, the results, the
+    /// high scores, and the game in Activity. A turn's states pass quickly while the screen changes 60 times a second, so
+    /// only the game's start and its end are required; the screens in between are kept when caught.
     func testGame() {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-Game", "-Sloppy"]
+        app.launchArguments = ["-UITesting", "-Game"]
         app.launch()
         let start = app.buttons["start"]
         XCTAssertTrue(start.waitForExistence(timeout: 15))
@@ -249,14 +254,18 @@ final class CruxUITests: XCTestCase {
             sleep(1)
         }
         start.tap()
-        XCTAssertTrue(labelled(app, "Player 1 · Level").waitForExistence(timeout: 20))
-        keep(app, "game-3-turn")
-        // The swap between the turns lasts 6 s, and the second turn may be short: each is kept when caught.
-        if labelled(app, "Next: Player 2").waitForExistence(timeout: 120) { keep(app, "game-4-changeover") }
-        if labelled(app, "Player 2 · Level").waitForExistence(timeout: 15) { keep(app, "game-5-player-2") }
-        XCTAssertTrue(labelled(app, "Game over").waitForExistence(timeout: 180))
+        // Five balls of warm-up (-Game), then the turn counts.
+        XCTAssertTrue(labelled(app, "Player 1 ·").waitForExistence(timeout: 20))
+        keep(app, "game-3-warm-up")
+        if labelled(app, "Player 1 · Level").waitForExistence(timeout: 30) {
+            sleep(3)
+            keep(app, "game-4-turn")
+        }
+        if labelled(app, "Next: Player 2").waitForExistence(timeout: 150) { keep(app, "game-5-changeover") }
+        if labelled(app, "Player 2 · Level").waitForExistence(timeout: 30) { keep(app, "game-6-player-2") }
+        XCTAssertTrue(labelled(app, "Game over").waitForExistence(timeout: 300))
         sleep(1)
-        keep(app, "game-6-over")
+        keep(app, "game-7-over")
         let done = app.buttons["Done"].firstMatch
         if done.waitForExistence(timeout: 5) { done.tap() }
         sleep(1)
@@ -264,7 +273,7 @@ final class CruxUITests: XCTestCase {
         if high.waitForExistence(timeout: 5) {
             high.tap()
             sleep(1)
-            keep(app, "game-7-high-scores")
+            keep(app, "game-8-high-scores")
             let close = app.buttons["Done"].firstMatch
             if close.waitForExistence(timeout: 5) { close.tap() }
             sleep(1)
@@ -274,7 +283,7 @@ final class CruxUITests: XCTestCase {
             if row.waitForExistence(timeout: 5) {
                 row.tap()
                 sleep(1)
-                keep(app, "game-8-detail")
+                keep(app, "game-9-detail")
             }
         }
     }

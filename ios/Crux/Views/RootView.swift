@@ -112,7 +112,7 @@ struct DrillView: View {
         VStack(spacing: 12) {
             pickers
             table
-            HStack(spacing: model.settings.mode == .hiit ? 8 : 10) {
+            HStack(spacing: model.settings.mode == .set ? 10 : 8) {
                 tiles
             }
             start
@@ -221,11 +221,22 @@ struct DrillView: View {
         }
     }
 
-    /// A game: its players, and the high score.
+    /// A game: its warm-up, its players, and the high score.
     @ViewBuilder private var gameTiles: some View {
+        @Bindable var model = model
         let players = GamePlayer.named(model.settings.players)
+        Menu {
+            Picker("Warm-up", selection: $model.settings.warmUp) {
+                ForEach(DrillSettings.warmUps, id: \.self) { n in
+                    Text(n == 0 ? "Off" : Words.plural(n, "ball")).tag(n)
+                }
+            }
+        } label: {
+            // The value alone: four tiles share an iPhone's width.
+            Tile(title: "Warm-up", value: model.settings.warmUp == 0 ? "Off" : "\(model.settings.warmUp)")
+        }
         Button { model.sheet = .players } label: {
-            Tile(title: "Players", value: players.count == 1 ? players[0].name : "\(players.count)")
+            Tile(title: "Players", value: "\(players.count)")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("players")
@@ -301,7 +312,9 @@ struct DrillView: View {
         if st.mode == .game {
             if !canStartGame { return "A game needs the camera to judge the balls: mark the table first." }
             let n = st.players.count
-            return n == 1 ? "3 lives, and faster every 5 good balls." : "\(n) players take turns: 3 lives each, faster every 5 good balls."
+            let warm = st.warmUp > 0 ? "\(st.warmUp) warm-up balls, then " : ""
+            if n == 1 { return warm + "3 lives, faster every 5 good balls." }
+            return "\(n) players take turns: " + warm + "3 lives each, faster every 5 good balls."
         }
         if model.demoPlayer { return "The demo player moves for you." }
         if !model.tableMarked { return "Lights only. Mark the table to add the tracker." }

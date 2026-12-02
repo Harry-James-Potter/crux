@@ -59,7 +59,7 @@ public struct LiveSet: Equatable, Codable, Sendable {
         workLeft = m.workLeft
         measured = m.measuring ? m.calibrator.result(base: base) : nil
         recentBalls = m.log.isEmpty ? nil : Array(m.log.suffix(10))
-        ballScore = m.ball?.judgement != nil && !m.measuring ? m.log.last?.score : nil
+        ballScore = m.ball?.judgement != nil && !m.measuring && m.play?.warming != true ? m.log.last?.score : nil
         game = m.play
         changing = m.game ? m.changing : nil
     }

@@ -55,7 +55,7 @@ struct StandingsRows: View {
                         .frame(minWidth: large ? 46 : 36, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(s.turn.player).font(large ? Font.title3.weight(.semibold) : Font.headline).lineLimit(1)
-                        Text(StandingsRows.detail(s.turn, full: large)).font(large ? Font.subheadline : Font.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(StandingsRows.detail(s.turn)).font(large ? Font.subheadline : Font.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     if let rank = ranks.indices.contains(s.index) ? ranks[s.index] : nil {
@@ -71,10 +71,8 @@ struct StandingsRows: View {
         }
     }
 
-    /// The level and the best run; `full`, the good balls too.
-    static func detail(_ t: GameTurn, full: Bool) -> String {
-        "Level \(t.level) · \(t.bestCombo) in a row" + (full ? " · \(t.good) of \(Words.plural(t.balls, "ball")) good" : "")
-    }
+    /// The level reached and the best run.
+    static func detail(_ t: GameTurn) -> String { "Level \(t.level) · \(t.bestCombo) in a row" }
 }
 
 /// A game's players in turn order, beside the table: the points of those who played, the one playing with the turn's

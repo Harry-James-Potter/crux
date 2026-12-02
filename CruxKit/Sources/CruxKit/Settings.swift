@@ -50,8 +50,12 @@ public struct DrillSettings: Equatable, Codable, Sendable {
     public var playerHeight: Double = 175
     /// A game's players, in turn order.
     public var players: [GamePlayer] = [.first]
+    /// A game: balls at the drill's speed that start each turn and don't count (0: none).
+    public var warmUp = 10
 
     public static let intervals: [Double] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
+    /// A game's warm-up, in balls per turn.
+    public static let warmUps = [0, 10, 20, 30]
     public static let tolerances: [Double] = [6, 8, 10, 12, 15, 20]
     public static let setLengths = [20, 30, 50, 100, 0]
     public static let works: [Double] = [20, 30, 40, 45, 60]
@@ -75,6 +79,7 @@ public struct DrillSettings: Equatable, Codable, Sendable {
         s.rest = other.rest
         s.rounds = other.rounds
         s.players = other.players
+        s.warmUp = other.warmUp
         return s
     }
 
@@ -92,7 +97,7 @@ public struct DrillSettings: Equatable, Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case layout, interval, rightHanded, pivot, tolerance, judgeAt, ballsPerSet, lockSound, stances, swingSpeed
-        case mode, work, rest, rounds, hiitSounds, playerHeight, players
+        case mode, work, rest, rounds, hiitSounds, playerHeight, players, warmUp
     }
 
     public init(from decoder: Decoder) throws {
@@ -116,6 +121,7 @@ public struct DrillSettings: Equatable, Codable, Sendable {
         playerHeight = (try? c.decodeIfPresent(Double.self, forKey: .playerHeight)) ?? d.playerHeight
         players = (try? c.decodeIfPresent([GamePlayer].self, forKey: .players)) ?? d.players
         players = players.isEmpty ? d.players : Array(players.prefix(GameRules.maxPlayers))
+        warmUp = min(max((try? c.decodeIfPresent(Int.self, forKey: .warmUp)) ?? d.warmUp, 0), DrillSettings.warmUps.last ?? 30)
         playerHeight = min(max(playerHeight, 100), 230)
         work = min(max(work, 5), 300)
         rest = min(max(rest, 0), 300)

@@ -49,7 +49,9 @@ public enum DrillEvent: Equatable, Sendable {
     case work(Int)
     case rest(Int)
     case cue
-    /// A game: a new level (its number), a life lost (the lives left), a turn over (its position in the game, from 0).
+    /// A game: the warm-up over (the turn counts from the next ball), a new level (its number), a life lost (the lives
+    /// left), a turn over (its position in the game, from 0).
+    case warmUpDone
     case levelUp(Int)
     case lifeLost(Int)
     case turnOver(Int)
@@ -210,7 +212,7 @@ public struct DrillMachine: Sendable {
         inRound = 0
         restLeft = 0
         rounds = []
-        play = game ? GameState(players: players.map(\.name)) : nil
+        play = game ? GameState(players: players.map(\.name), warmUp: settings.warmUp) : nil
         interval = settings.interval
         pausedFrom = nil
         lastTick = t
@@ -357,6 +359,13 @@ public struct DrillMachine: Sendable {
             ball = b
             balls += 1
             if game, var p = play {
+                if p.warming {
+                    // A warm-up ball: the turn counts from the ball after the last one.
+                    p.warmUpLeft -= 1
+                    play = p
+                    if !p.warming { events.append(.warmUpDone) }
+                    return events + newBall()
+                }
                 p.balls += 1
                 play = p
                 guard p.lives <= 0 || p.balls >= GameRules.maxBalls else { return events + newBall() }
@@ -410,6 +419,8 @@ public struct DrillMachine: Sendable {
                             tolerance: settings.tolerance, swung: swung, requireSwing: settings.judgeAt == .swing,
                             stances: settings.stances, lockTime: b.lockTime)
         b.judgement = j
+        // A game's warm-up: judged, so you see how it went, but nothing counts.
+        if game, play?.warming == true { return [.judged(j)] }
         if measuring, let p = p { calibrator.add(position: p, shot: b.shot) }
         stats.add(j)
         var events: [DrillEvent] = [.judged(j)]

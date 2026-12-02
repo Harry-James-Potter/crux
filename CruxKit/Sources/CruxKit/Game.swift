@@ -28,8 +28,9 @@ public struct GamePlayer: Equatable, Codable, Sendable, Identifiable {
     }
 }
 
-/// The game's rules, arcade style. The players take turns, one set each. A turn has three lives: a miss scores nothing
-/// and loses one, and the third ends the turn. A good ball scores its points times the run of good balls (×2 from 3 in a
+/// The game's rules, arcade style. The players take turns, one set each, a turn starting with its warm-up balls (at the
+/// drill's speed; they don't count). A turn has three lives: a miss scores nothing and loses one, and the third ends the
+/// turn. A good ball scores its points times the run of good balls (×2 from 3 in a
 /// row, ×3 from 6, ×4 from 10), and every five good balls make a new level, its balls 10% faster.
 public enum GameRules {
     public static let lives = 3
@@ -83,10 +84,14 @@ public struct GameStanding: Equatable, Sendable {
 }
 
 /// The game under way, for the set screen: the players in turn order, whose turn it is (the next one's, between turns),
-/// the turn's lives, run, level, points and balls, the turns played, and the seconds left before the next turn.
+/// the warm-up balls left, the turn's lives, run, level, points and balls, the turns played, and the seconds left before
+/// the next turn.
 public struct GameState: Equatable, Codable, Sendable {
     public var players: [String]
     public var player: Int
+    /// Balls of warm-up each turn starts with (at the drill's speed; they don't count), and those left in this one.
+    public var warmUp = 0
+    public var warmUpLeft = 0
     public var lives = GameRules.lives
     public var combo = 0
     public var bestCombo = 0
@@ -99,12 +104,17 @@ public struct GameState: Equatable, Codable, Sendable {
     public var turns: [GameTurn] = []
     public var changeLeft = 0.0
 
-    public init(players: [String]) {
+    public init(players: [String], warmUp: Int = 0) {
         self.players = players
         player = 0
+        self.warmUp = max(0, warmUp)
+        warmUpLeft = self.warmUp
     }
 
     public var multiplier: Int { GameRules.multiplier(combo: combo) }
+
+    /// The turn hasn't started counting yet.
+    public var warming: Bool { warmUpLeft > 0 }
 
     /// The name of the player whose turn it is.
     public var name: String { players.indices.contains(player) ? players[player] : "" }
@@ -144,6 +154,7 @@ public struct GameState: Equatable, Codable, Sendable {
 
     mutating func nextTurn() {
         player += 1
+        warmUpLeft = warmUp
         lives = GameRules.lives
         combo = 0
         bestCombo = 0
