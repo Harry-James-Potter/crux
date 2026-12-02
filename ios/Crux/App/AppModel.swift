@@ -54,6 +54,8 @@ final class AppModel {
     @ObservationIgnored private var sheetClosed = Date.distantPast
     @ObservationIgnored private var testPictures = 0
     @ObservationIgnored private let defaults = UserDefaults.standard
+    /// Your best score before the set on show: the best of the sets with 10 balls scored or more.
+    private var bestBefore: Double?
     /// UI tests: nothing saved or loaded, no Bluetooth or camera, the demo player on.
     let testing = ProcessInfo.processInfo.arguments.contains("-UITesting")
 
@@ -450,9 +452,6 @@ extension AppModel {
         live.best = bestBefore
         return live
     }
-
-    /// Your best score before the set on show: the best of the sets with 10 balls scored or more.
-    private var bestBefore: Double?
 
     var bestScore: Double? {
         sessions.filter { $0.tracked && $0.stats.scored >= 10 }.compactMap(\.stats.score).max()
