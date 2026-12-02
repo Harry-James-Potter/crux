@@ -419,7 +419,7 @@ struct SessionView: View {
             HStack(alignment: .top) {
                 if g.warming {
                     // The warm-up: at the drill's speed, nothing counts yet.
-                    count("\(g.warmUpLeft)", "Warm-up left", color: Theme.accent)
+                    count("\(g.warmUpLeft)", "Warm-up", color: Theme.accent)
                     count(Words.seconds(m.settings.interval), "Ball every")
                 } else {
                     count(g.lastPoints.map { gain($0) } ?? "–", "Last ball", color: g.lastPoints.map { $0 > 0 ? Theme.good : Theme.bad } ?? .primary)

@@ -228,6 +228,11 @@ final class GameTests: XCTestCase {
                    GameTurn(player: "Player 2", points: 800, balls: 9, good: 7, bestCombo: 5, level: 2),
                    GameTurn(player: "Player 3", points: 50, balls: 3, good: 1, bestCombo: 1, level: 1)]
         XCTAssertEqual(HighScores.ranks(new, among: [1500, 700, 700, 300], count: 4), [2, 3, nil])
+        // A later turn that beats an earlier one takes its place: the places once the game is over.
+        let beaten = [GameTurn(player: "Player 1", points: 700, balls: 9, good: 7, bestCombo: 5, level: 2),
+                      GameTurn(player: "Player 2", points: 900, balls: 9, good: 7, bestCombo: 5, level: 2)]
+        XCTAssertEqual(HighScores.ranks(beaten, among: []), [2, 1])
+        XCTAssertEqual(HighScores.ranks(beaten, among: [800]), [3, 1])
     }
 
     func testGoalsAndWords() {

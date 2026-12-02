@@ -53,14 +53,17 @@ struct StandingsRows: View {
                         .font((large ? Font.title3 : Font.subheadline).weight(.semibold))
                         .foregroundStyle(s.place == 1 ? Theme.accent : Color.secondary)
                         .frame(minWidth: large ? 46 : 36, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(s.turn.player).font(large ? Font.title3.weight(.semibold) : Font.headline).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        // The name, with its place in the high scores beside it, so the line below has the width.
+                        HStack(spacing: 8) {
+                            Text(s.turn.player).font(large ? Font.title3.weight(.semibold) : Font.headline).lineLimit(1)
+                            if let rank = ranks.indices.contains(s.index) ? ranks[s.index] : nil {
+                                HighScoreBadge(rank: rank, large: large)
+                            }
+                        }
                         Text(StandingsRows.detail(s.turn)).font(large ? Font.subheadline : Font.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    if let rank = ranks.indices.contains(s.index) ? ranks[s.index] : nil {
-                        HighScoreBadge(rank: rank, large: large)
-                    }
                     Text(Words.number(s.turn.points))
                         .font((large ? Font.title2 : Font.title3).weight(.bold))
                         .monospacedDigit()

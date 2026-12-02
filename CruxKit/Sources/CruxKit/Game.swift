@@ -231,10 +231,16 @@ public enum HighScores {
         return place <= count ? place : nil
     }
 
-    /// The places a game's turns take in the table it started with (`table`: its points), the game's earlier turns
-    /// counted before the later ones: nil for a turn that doesn't make it.
+    /// The places a game's turns take in the high scores with it: among the table it started with (`table`: its points)
+    /// and the game's other turns, after equal points that came first. Nil for a turn that doesn't make the table.
     public static func ranks(_ turns: [GameTurn], among table: [Int], count: Int = HighScores.count) -> [Int?] {
-        turns.indices.map { i in rank(of: turns[i].points, among: table + turns[..<i].map(\.points), count: count) }
+        turns.indices.map { (i: Int) -> Int? in
+            let points = turns[i].points
+            guard points > 0 else { return nil }
+            let others = turns.indices.filter { j in j != i && (turns[j].points > points || (turns[j].points == points && j < i)) }
+            let above = table.filter { $0 >= points }.count + others.count
+            return above < count ? above + 1 : nil
+        }
     }
 }
 

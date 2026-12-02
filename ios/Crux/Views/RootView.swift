@@ -241,7 +241,8 @@ struct DrillView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("players")
         Button { model.sheet = .highScores } label: {
-            Tile(title: "High score", value: model.highScores.first.map { Words.number($0.points) } ?? "–")
+            // "Best": four tiles share an iPhone's width.
+            Tile(title: "Best", value: model.highScores.first.map { Words.number($0.points) } ?? "–")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("highScores")
