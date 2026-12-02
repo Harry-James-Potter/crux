@@ -1,9 +1,10 @@
 name: CI
 
 # CruxKit (the drill, the pods' messages, judging) is tested on Linux on every push. The app is built for the iOS
-# simulator when the commit message says [ios], or when this workflow is run by hand; its UI test then goes through the
-# screens with the demo player, and the screenshots are published to the ci/screens branch. The release's signing script
-# is tested on Linux too. Once CI passes on a commit whose message says [testflight], release.yml sends it to TestFlight.
+# simulator when the commit message says [ios], or when this workflow is run by hand; its UI tests then go through the
+# screens with the demo player on an iPhone and on an iPad (screenshots named ipad-…), and the screenshots are published
+# to the ci/screens branch. The release's signing script is tested on Linux too. Once CI passes on a commit whose
+# message says [testflight], release.yml sends it to TestFlight.
 
 on:
   push:
@@ -62,56 +63,76 @@ jobs:
       - name: Generate the project
         working-directory: ios
         run: xcodegen generate
-      - name: Simulator
+      - name: Simulators
         run: |
-          udid=$(xcrun simctl list devices available -j | python3 -c '
+          xcrun simctl list devices available -j | python3 -c '
           import json, re, sys
-          best = None
+          best = {}
           for rt, devs in json.load(sys.stdin)["devices"].items():
               if "iOS" not in rt: continue
               ver = tuple(int(x) for x in re.findall(r"[0-9]+", rt.split("iOS")[-1])[:2])
               for d in devs:
-                  if re.fullmatch(r"iPhone [0-9]+ Pro", d["name"]):
-                      key = (ver, d["name"])
-                      if best is None or key > best[0]: best = (key, d["udid"], d["name"])
-          print(best[1] if best else "")
-          print(best and best[2], best and best[0][0], file=sys.stderr)')
-          echo "SIM=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid" || true
+                  for kind, pattern in (("SIM", r"iPhone [0-9]+ Pro"), ("IPAD", r"iPad Pro 13-inch.*")):
+                      if re.fullmatch(pattern, d["name"]):
+                          key = (ver, d["name"])
+                          if kind not in best or key > best[kind][0]: best[kind] = (key, d["udid"])
+          for kind, (key, udid) in best.items():
+              print(f"{kind}={udid}")
+              print(kind, key[1], key[0], file=sys.stderr)
+          ' >> "$GITHUB_ENV"
       - name: Build
         run: |
           set -o pipefail
-          xcodebuild build-for-testing -project ios/Crux.xcodeproj -scheme Crux -destination "id=$SIM" \
+          xcodebuild build-for-testing -project ios/Crux.xcodeproj -scheme Crux -destination "generic/platform=iOS Simulator" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD|\*\*" | head -300
-      - name: Screens
+      - name: Screens on iPhone
         timeout-minutes: 20
         run: |
           set -o pipefail
+          xcrun simctl boot "$SIM" || true
           xcrun simctl bootstatus "$SIM" -b >/dev/null || true
           xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcodebuild test-without-building -project ios/Crux.xcodeproj -scheme Crux -destination "id=$SIM" \
             -derivedDataPath build -resultBundlePath out/ui.xcresult 2>&1 | tee test.log | grep -E "error:|failed|passed|Executed|\*\*" | head -100
+      - name: Screens on iPad
+        if: success() || failure()
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          [ -n "$IPAD" ] || { echo "No iPad simulator"; exit 0; }
+          [ -d build/Build/Products ] || exit 1
+          xcrun simctl shutdown "$SIM" || true
+          xcrun simctl boot "$IPAD" || true
+          xcrun simctl bootstatus "$IPAD" -b >/dev/null || true
+          xcrun simctl status_bar "$IPAD" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcodebuild test-without-building -project ios/Crux.xcodeproj -scheme Crux -destination "id=$IPAD" \
+            -derivedDataPath build -resultBundlePath out/ipad.xcresult 2>&1 | tee ipad-test.log | grep -E "error:|failed|passed|Executed|\*\*" | head -100
       - name: Errors
         if: failure()
-        run: grep -hE "error:|failed" build.log test.log 2>/dev/null | sort -u | head -150 || true
+        run: grep -hE "error:|failed" build.log test.log ipad-test.log 2>/dev/null | sort -u | head -150 || true
       - name: Publish the screens
         if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          [ -d out/ui.xcresult ] || exit 0
-          mkdir -p out/raw out/shots
-          xcrun xcresulttool export attachments --path out/ui.xcresult --output-path out/raw >/dev/null 2>&1 || true
+          [ -d out/ui.xcresult ] || [ -d out/ipad.xcresult ] || exit 0
+          mkdir -p out/shots
+          for bundle in ui ipad; do
+            [ -d "out/$bundle.xcresult" ] || continue
+            mkdir -p "out/raw-$bundle"
+            xcrun xcresulttool export attachments --path "out/$bundle.xcresult" --output-path "out/raw-$bundle" >/dev/null 2>&1 || true
+          done
           python3 - <<'PY'
-          import json, os, shutil
-          try:
-              manifest = json.load(open("out/raw/manifest.json"))
-          except Exception:
-              manifest = []
-          for test in manifest:
-              for a in test.get("attachments", []):
-                  name = a.get("suggestedHumanReadableName", a["exportedFileName"]).split("_")[0]
-                  shutil.copy(os.path.join("out/raw", a["exportedFileName"]), os.path.join("out/shots", name + ".png"))
+          import glob, json, os, shutil
+          for raw in glob.glob("out/raw-*"):
+              try:
+                  manifest = json.load(open(os.path.join(raw, "manifest.json")))
+              except Exception:
+                  manifest = []
+              for test in manifest:
+                  for a in test.get("attachments", []):
+                      name = a.get("suggestedHumanReadableName", a["exportedFileName"]).split("_")[0]
+                      shutil.copy(os.path.join(raw, a["exportedFileName"]), os.path.join("out/shots", name + ".png"))
           PY
           ls out/shots
           cd out/shots

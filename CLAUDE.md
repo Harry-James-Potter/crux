@@ -16,20 +16,26 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 
 ## Where things are
 
-- `CruxKit/` (Swift package, no UI, builds on Linux): `Geometry.swift` (points, the picture-to-table homography, `TableCamera`: where the camera is, from the corners and the
-  lens, so your hips are placed at their height),
+- `CruxKit/` (Swift package, no UI, builds on Linux): `Geometry.swift` (points, the picture-to-table homography,
+  `TableCamera`: where the camera is, from the corners and the lens, so your hips are placed at their height),
   `Table.swift` (the table, the two layouts and their spots, which pod is on which spot), `Shot.swift` (a ball: contact
   point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
-  `DrillMachine.swift` (a set, or HIIT's rounds and rests: lights, judging, counts, on a clock you give it), `Settings.swift` (settings, words,
-  the planner, the stance calibrator), `Lights.swift` (what pods show, stats, records and CSV), `PodProtocol.swift`
-  (the pods' Bluetooth messages), `SimulatedPlayer.swift` (the demo player, also used by the tests), `Remote.swift`
-  (following a set from another device: `LiveSet`, what the set screen shows; the messages; `RemoteWire`, their framing).
+  `DrillMachine.swift` (a set, or HIIT's rounds and rests: lights, judging, counts, each ball's points and record, on a
+  clock you give it), `Scoring.swift` (`BallScore`: a ball's points out of 100, position 60, speed 30, balance 10;
+  `BallRecord`: a ball kept with its set), `ProgressReport.swift` (Progress: sets over time, weeks, the parts of the
+  score, weak spots, strokes, days in a row; `SampleHistory`: the demo player's sets over weeks, for tests and
+  screenshots), `Settings.swift` (settings, words, the planner, the stance calibrator), `Lights.swift` (what pods show,
+  stats, records and CSV; sets that can't be read are skipped, not lost), `PodProtocol.swift` (the pods' Bluetooth
+  messages), `SimulatedPlayer.swift` (the demo player, also used by the tests), `Remote.swift` (following a set from
+  another device: `LiveSet`, what the set screen shows; the messages; `RemoteWire`, their framing).
 - `ios/` (the app): `project.yml` (XcodeGen; `Crux.xcodeproj` is generated, not committed), `Config/Crux.xcconfig`
   (bundle id, team; `Local.xcconfig` overrides it and isn't committed), `Crux/App` (`CruxApp`, `AppModel`),
   `Crux/Pods` (`PodCentral`: Core Bluetooth), `Crux/Camera` (`CameraService`: capture and Vision's body pose,
   `CameraPreview`), `Crux/Drill` (`DrillEngine`: the set on a 60 Hz clock; `Tones`: the lock and HIIT's sounds), `Crux/Remote`
   (`RemoteHost`: Bonjour `_crux._tcp`, peer to peer, the set 15 times a second and the camera's pictures; `RemoteFollower`;
-  `LoopbackLink` for the UI tests, `-Following`), `Crux/Views`, `Crux/Resources`.
+  `LoopbackLink` for the UI tests, `-Following`), `Crux/Views` (`DashboardView`: Progress, with Swift Charts; the set
+  screen and the drill page have an iPad layout, by horizontal size class), `Crux/Resources`. The iPhone is portrait
+  only; the iPad turns any way except while its camera is in use (`AppModel.needsPortrait`, `Orientation`).
 - `design/icon.py` draws the app icon into the asset catalog. `docs/PROTOCOL.md`: the pods' protocol.
 - `.github/workflows/release.yml` sends a build to TestFlight; `tools/release/asc.py` makes and removes its signing
   certificate and profile through the App Store Connect API (`test_asc.py` tests it against a stand-in, in CI on Linux).
@@ -38,7 +44,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 ## Working on it
 
 - `swift test` in `CruxKit/` runs on Linux too; use it first. CI tests CruxKit on Linux on every push, and builds the
-  app for the simulator when the commit message has `[ios]`.
+  app for the simulator when the commit message has `[ios]`: the UI tests run on an iPhone and an iPad simulator, and
+  their screenshots (the iPad's named `ipad-…`) go to the `ci/screens` branch. UI tests launch with `-UITesting`
+  (nothing saved, the demo player), and `-HIIT`, `-Dark`, `-Following`, `-History` (sets over the last weeks).
 - `[testflight]` in a commit message sends that commit to TestFlight once CI passes (release.yml). The repository is
   public and so are the workflow's logs: keep names, the team ID and anything from the build out of them.
 - The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias

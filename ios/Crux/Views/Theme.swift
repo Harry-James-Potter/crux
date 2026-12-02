@@ -19,6 +19,29 @@ enum Theme {
     static let podOff = Color(hex: 0x2A2B31)
     /// The ring around you (white) on the floor and in the camera picture.
     static let youRing = Color.black.opacity(0.75)
+    /// A card on the floor, and the surface of a chart.
+    static let card = Color(light: 0xFFFFFF, dark: 0x232B3B)
+    /// A hairline on a card: gridlines, rings.
+    static let hairline = Color(light: 0xE3E6EB, dark: 0x343D4F)
+    /// Ink on a pod's colour (red, amber, green, white): near-black reads best on all of them.
+    static let onPod = Color(hex: 0x0B0B0B)
+
+    /// Points per ball as a colour, from the pods' miss red through amber to their good green (with the figure printed,
+    /// never the colour alone).
+    static func heat(_ points: Double) -> Color {
+        let stops: [(Double, (Double, Double, Double))] = [(40, (1, 0.271, 0.227)), (65, (1, 0.624, 0.039)), (90, (0.188, 0.82, 0.345))]
+        let p = min(max(points, stops[0].0), stops[2].0)
+        let i = p <= stops[1].0 ? 0 : 1
+        let (a, b) = (stops[i], stops[i + 1])
+        let t = (p - a.0) / (b.0 - a.0)
+        return Color(.sRGB, red: a.1.0 + (b.1.0 - a.1.0) * t, green: a.1.1 + (b.1.1 - a.1.1) * t, blue: a.1.2 + (b.1.2 - a.1.2) * t)
+    }
+
+    /// The scale of `heat`, for its legend.
+    static let heatScale = Gradient(stops: [
+        .init(color: heat(0), location: 0), .init(color: heat(40), location: 0.4), .init(color: heat(65), location: 0.65),
+        .init(color: heat(90), location: 0.9), .init(color: heat(100), location: 1)
+    ])
 
     /// What a pod shows, on screen.
     static func color(_ light: Light) -> Color {
@@ -95,7 +118,7 @@ extension View {
 
     /// A plain card on the floor: white, or a light veil in Dark.
     func floorCard(radius: CGFloat = 22) -> some View {
-        background(Color(light: 0xFFFFFF, dark: 0x232B3B), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
@@ -176,5 +199,60 @@ struct Tile: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 11)
         .floorCard(radius: 18)
+    }
+}
+
+/// One ratio against its limit: a name, a bar (the accent on a lighter track of it) and a figure. Several make a list
+/// whose bars line up.
+struct MeterRow: View {
+    let title: String
+    let value: Double
+    let max: Double
+    let figure: String
+    var detail: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                if let detail {
+                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text(figure).fontWeight(.semibold).monospacedDigit()
+            }
+            GeometryReader { geo in
+                let share = max > 0 ? Swift.min(Swift.max(value / max, 0), 1) : 0
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.accent.opacity(0.16))
+                    Capsule().fill(Theme.accent).frame(width: share > 0 ? Swift.max(8, geo.size.width * share) : 0)
+                }
+            }
+            .frame(height: 8)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(detail.map { "\(figure), \($0)" } ?? figure)
+    }
+}
+
+/// A card's title: a few words in the secondary ink.
+struct CardTitle: View {
+    let text: String
+    var detail: String? = nil
+
+    init(_ text: String, detail: String? = nil) {
+        self.text = text
+        self.detail = detail
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(text).font(.headline)
+            Spacer(minLength: 8)
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }

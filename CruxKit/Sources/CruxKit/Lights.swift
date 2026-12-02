@@ -196,6 +196,15 @@ public struct SessionRecord: Identifiable, Equatable, Codable, Sendable {
         return d.isEmpty ? nil : d.reduce(0, +) / Double(d.count)
     }
 
+    /// The sets saved as a list: one that can't be read is left out, and the others are kept.
+    public static func list(from data: Data) -> [SessionRecord] {
+        struct Each: Decodable {
+            let record: SessionRecord?
+            init(from decoder: Decoder) throws { record = try? SessionRecord(from: decoder) }
+        }
+        return ((try? JSONDecoder().decode([Each].self, from: data)) ?? []).compactMap(\.record)
+    }
+
     /// One line per set, for a spreadsheet.
     public static func csv(_ records: [SessionRecord]) -> String {
         let iso = ISO8601DateFormatter()

@@ -2,36 +2,28 @@ import CruxKit
 import SwiftUI
 import UIKit
 
-/// A set, full screen: the ball in play, the table with the pods and you, the counts, Pause and Stop.
+/// A set, full screen: the ball in play, the table with the pods and you, the counts, Pause and Stop. On an iPad, big
+/// enough to read from the table: beside the table, the score, where you stand against the hitting spot, the camera
+/// when following, and the last balls with their points (in landscape, the spot and the camera get a column of their
+/// own).
 struct SessionView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var ending = false
+    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 76
+    @ScaledMetric(relativeTo: .largeTitle) private var placeSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 50
 
     var body: some View {
         let m = model.shownLive
         let st = model.shownStatus
-        VStack(spacing: 12) {
-            topBar(m, st)
-            header(m)
-            TableView(scene: scene(m, st), label: tableLabel(m))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .topTrailing) {
-                    // Following another device: what its camera sees.
-                    if model.following, let picture = model.follower.picture {
-                        RemotePictureView(picture: picture)
-                            .frame(width: 88)
-                            .padding(.top, 4)
-                    }
-                }
-            if m.tracking { legend }
-            counts(m)
-            buttons(m)
-            Text((m.isRunning || m.phase == .rest) && !st.ready.isEmpty ? "Tap any pod to pause." : " ")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+        Group {
+            if sizeClass == .regular {
+                wide(m, st)
+            } else {
+                narrow(m, st)
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
         .background(Theme.floor.ignoresSafeArea())
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -43,7 +35,115 @@ struct SessionView: View {
         }
     }
 
+    // MARK: Layouts
+
+    private func narrow(_ m: LiveSet, _ st: SetStatus) -> some View {
+        VStack(spacing: 12) {
+            topBar(m, st)
+            header(m, large: false)
+            table(m, st)
+                .overlay(alignment: .topTrailing) {
+                    // Following another device: what its camera sees.
+                    if let picture {
+                        RemotePictureView(picture: picture)
+                            .frame(width: 88)
+                            .padding(.top, 4)
+                    }
+                }
+            if m.tracking { legend(large: false) }
+            counts(m)
+            buttons(m)
+            tapHint(m, st)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private func wide(_ m: LiveSet, _ st: SetStatus) -> some View {
+        VStack(spacing: 16) {
+            topBar(m, st)
+            GeometryReader { geo in
+                if geo.size.width > geo.size.height * 1.15 {
+                    HStack(alignment: .top, spacing: 20) {
+                        tableColumn(m, st)
+                        if standing(m) || picture != nil {
+                            VStack(spacing: 14) {
+                                if standing(m) { standCard(m, picture: false) }
+                                if let picture {
+                                    RemotePictureView(picture: picture)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .frame(width: min(340, geo.size.width * 0.26))
+                        }
+                        panel(m, st, stand: false)
+                            .frame(width: min(420, geo.size.width * 0.31))
+                    }
+                } else {
+                    HStack(alignment: .top, spacing: 24) {
+                        tableColumn(m, st)
+                        panel(m, st, stand: true)
+                            .frame(width: min(460, max(340, geo.size.width * 0.4)))
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 12)
+    }
+
+    private func tableColumn(_ m: LiveSet, _ st: SetStatus) -> some View {
+        VStack(spacing: 14) {
+            header(m, large: true)
+            table(m, st)
+            if m.tracking { legend(large: true) }
+        }
+    }
+
+    /// Beside the table: the score, where you stand (and the camera), the last balls, the buttons.
+    private func panel(_ m: LiveSet, _ st: SetStatus, stand: Bool) -> some View {
+        VStack(spacing: 14) {
+            scoreCard(m)
+            if stand {
+                if standing(m) {
+                    standCard(m, picture: true)
+                } else if let picture {
+                    RemotePictureView(picture: picture)
+                        .frame(height: 240)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            if standing(m), let balls = m.recentBalls {
+                // As many of the last balls as fit, newest first.
+                GeometryReader { geo in
+                    ballsCard(Array(balls.suffix(max(1, Int((geo.size.height - 56) / rowHeight))).reversed()))
+                }
+            } else {
+                Spacer(minLength: 0)
+            }
+            buttons(m)
+            tapHint(m, st)
+        }
+    }
+
+    /// Judging, not measuring: the hitting spot and the points matter.
+    private func standing(_ m: LiveSet) -> Bool { m.tracking && !m.measuring }
+
+    private var picture: RemotePicture? { model.following ? model.follower.picture : nil }
+
     // MARK: Parts
+
+    private func table(_ m: LiveSet, _ st: SetStatus) -> some View {
+        TableView(scene: scene(m, st), label: tableLabel(m))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func tapHint(_ m: LiveSet, _ st: SetStatus) -> some View {
+        Text((m.isRunning || m.phase == .rest) && !st.ready.isEmpty ? "Tap any pod to pause." : " ")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
 
     private func topBar(_ m: LiveSet, _ st: SetStatus) -> some View {
         HStack(spacing: 8) {
@@ -68,71 +168,89 @@ struct SessionView: View {
         .padding(.top, 8)
     }
 
-    @ViewBuilder
-    private func header(_ m: LiveSet) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            switch m.phase {
-            case let .countdown(left):
-                Text("\(Int(left.rounded(.up)))").font(.largeTitle.bold()).monospacedDigit()
-                Text(m.hiit ? "Get ready · \(Words.plural(m.roundsPlanned, "round")) of \(m.ballsPerRound) balls" : "Get ready")
-                    .foregroundStyle(.secondary)
-            case .running:
-                if let b = m.ball {
-                    if m.hiit { roundLine(m) }
-                    Text(b.shot.place).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                    subtitle(m, b)
-                } else {
-                    Text(" ").font(.title.bold())
+    private func titleFont(_ large: Bool) -> Font { large ? .system(size: placeSize, weight: .bold) : .title.bold() }
+    private func bigFont(_ large: Bool) -> Font { large ? .system(size: heroSize, weight: .bold) : .largeTitle.bold() }
+    private func lineFont(_ large: Bool) -> Font { large ? .title2 : .body }
+    private func smallFont(_ large: Bool) -> Font { large ? .title3.weight(.semibold) : .subheadline.weight(.semibold) }
+
+    private func header(_ m: LiveSet, large: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                switch m.phase {
+                case let .countdown(left):
+                    Text("\(Int(left.rounded(.up)))").font(bigFont(large)).monospacedDigit()
+                    Text(m.hiit ? "Get ready · \(Words.plural(m.roundsPlanned, "round")) of \(m.ballsPerRound) balls" : "Get ready")
+                        .font(lineFont(large))
+                        .foregroundStyle(.secondary)
+                case .running:
+                    if let b = m.ball {
+                        if m.hiit { roundLine(m, large: large) }
+                        Text(b.shot.place).font(titleFont(large)).lineLimit(1).minimumScaleFactor(0.7)
+                        subtitle(m, b, large: large)
+                    } else {
+                        Text(" ").font(titleFont(large))
+                    }
+                case .rest:
+                    restHeader(m, paused: false, large: large)
+                case .paused:
+                    if m.resting {
+                        restHeader(m, paused: true, large: large)
+                    } else {
+                        Text("Paused").font(titleFont(large))
+                        Text("Tap a pod or Resume.").font(lineFont(large)).foregroundStyle(.secondary)
+                    }
+                case .finished:
+                    Text(m.measuring ? "Stance measured" : (m.hiit ? "HIIT done" : "Set done")).font(titleFont(large))
+                    Text(summary(m)).font(lineFont(large)).foregroundStyle(.secondary)
+                case .idle:
+                    Text(" ").font(titleFont(large))
                 }
-            case .rest:
-                restHeader(m, paused: false)
-            case .paused:
-                if m.resting {
-                    restHeader(m, paused: true)
-                } else {
-                    Text("Paused").font(.title.bold())
-                    Text("Tap a pod or Resume.").foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The ball's points, once it's judged.
+            if m.isRunning, let s = m.ballScore {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(Words.points(s.total))
+                        .font(titleFont(large))
+                        .monospacedDigit()
+                        .foregroundStyle(m.ball?.judgement?.good == true ? Theme.good : Theme.bad)
+                    Text("points").font(large ? Font.title3 : Font.footnote).foregroundStyle(.secondary)
                 }
-            case .finished:
-                Text(m.measuring ? "Stance measured" : (m.hiit ? "HIIT done" : "Set done")).font(.title.bold())
-                Text(summary(m)).foregroundStyle(.secondary)
-            case .idle:
-                Text(" ").font(.title.bold())
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
     /// HIIT: the round, and the work left in it.
-    private func roundLine(_ m: LiveSet) -> some View {
+    private func roundLine(_ m: LiveSet, large: Bool) -> some View {
         Text("Round \(m.round) of \(m.roundsPlanned)" + (m.workLeft.map { " · \(Int($0.rounded(.up))) s left" } ?? ""))
-            .font(.subheadline.weight(.semibold))
+            .font(smallFont(large))
             .foregroundStyle(Theme.accent)
             .monospacedDigit()
     }
 
     /// HIIT, between two rounds: the seconds left, and the round that comes next.
     @ViewBuilder
-    private func restHeader(_ m: LiveSet, paused: Bool) -> some View {
-        Text(paused ? "Rest · paused" : "Rest").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-        Text(Words.clock(m.restLeft.rounded(.up))).font(.largeTitle.bold()).monospacedDigit()
-        Text("Round \(m.round + 1) of \(m.roundsPlanned) next").foregroundStyle(.secondary)
+    private func restHeader(_ m: LiveSet, paused: Bool, large: Bool) -> some View {
+        Text(paused ? "Rest · paused" : "Rest").font(smallFont(large)).foregroundStyle(Theme.accent)
+        Text(Words.clock(m.restLeft.rounded(.up))).font(bigFont(large)).monospacedDigit()
+        Text("Round \(m.round + 1) of \(m.roundsPlanned) next").font(lineFont(large)).foregroundStyle(.secondary)
     }
 
     @ViewBuilder
-    private func subtitle(_ m: LiveSet, _ b: Ball) -> some View {
+    private func subtitle(_ m: LiveSet, _ b: Ball, large: Bool) -> some View {
         if let j = b.judgement {
             if m.measuring {
-                Text(b.shot.strokeName + " · noted").foregroundStyle(.secondary)
+                Text(b.shot.strokeName + " · noted").font(lineFont(large)).foregroundStyle(.secondary)
             } else {
                 // The result, and how far from the hitting spot you stood.
                 Text((j.good ? "Good" : j.misses.map(\.title).joined(separator: " · ")) + (j.distance.map { " · " + Words.centimetres($0) } ?? ""))
+                    .font(lineFont(large))
                     .foregroundStyle(j.good ? Theme.good : Theme.bad)
                     .fontWeight(.semibold)
             }
         } else {
-            Text(b.shot.strokeName + (m.tracking ? " · " + move(m, b) : "")).foregroundStyle(.secondary)
+            Text(b.shot.strokeName + (m.tracking ? " · " + move(m, b) : "")).font(lineFont(large)).foregroundStyle(.secondary)
         }
     }
 
@@ -145,7 +263,7 @@ struct SessionView: View {
         return way + " · " + Words.centimetres(d.length)
     }
 
-    private var legend: some View {
+    private func legend(large: Bool) -> some View {
         HStack(spacing: 16) {
             legendItem("Ball", Theme.color(.target))
             legendItem("You", Theme.color(.tracker))
@@ -154,7 +272,7 @@ struct SessionView: View {
                 Text("Hit from")
             }
         }
-        .font(.footnote)
+        .font(large ? Font.subheadline : Font.footnote)
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
     }
@@ -166,56 +284,30 @@ struct SessionView: View {
         }
     }
 
+    // MARK: Counts
+
+    /// The iPhone's counts under the table.
     private func counts(_ m: LiveSet) -> some View {
         VStack(spacing: 12) {
             HStack(alignment: .top) {
-                count(m.tracking ? "\(m.stats.reps)" : "\(m.balls)", m.tracking ? "Reps" : "Balls")
-                if m.tracking {
+                if standing(m) {
+                    count(m.stats.score.map(Words.points) ?? "–", "Score")
                     count(m.stats.goodRate.map { Words.percent($0) } ?? "–", "Good", color: Theme.good)
+                    count("\(m.stats.reps)", "Reps")
+                } else if m.tracking {
+                    count("\(m.stats.reps)", "Reps")
+                    count(m.stats.goodRate.map { Words.percent($0) } ?? "–", "Good", color: Theme.good)
+                } else {
+                    count("\(m.balls)", "Balls")
                 }
                 count(Words.clock(m.clock), "Time")
             }
             if m.hiit {
                 Divider()
-                HStack(spacing: 7) {
-                    Text("Rounds").padding(.trailing, 4)
-                    HStack(alignment: .bottom, spacing: 3) {
-                        ForEach(0..<m.roundsPlanned, id: \.self) { i in
-                            RoundBar(stats: i < m.rounds.count ? m.rounds[i] : nil,
-                                     now: i == m.round - 1 && m.phase != .finished && !m.resting,
-                                     tracked: m.tracking, perRound: m.ballsPerRound)
-                        }
-                    }
-                    .frame(height: 22, alignment: .bottom)
-                    Spacer(minLength: 0)
-                    if m.tracking, let rate = m.rounds.last?.goodRate {
-                        Text("This round " + Words.percent(rate))
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Round \(m.round) of \(m.roundsPlanned)")
+                rounds(m, large: false)
             } else if m.tracking {
                 Divider()
-                HStack(spacing: 7) {
-                    Text("Last 10").padding(.trailing, 4)
-                    ForEach(Array(m.recent.enumerated()), id: \.offset) { _, j in
-                        if j.good {
-                            Circle().fill(Theme.good).frame(width: 9, height: 9)
-                        } else {
-                            Circle().strokeBorder(Theme.bad, lineWidth: 2).frame(width: 9, height: 9)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    if let top = m.stats.topMiss {
-                        Text(top.title).foregroundStyle(Theme.bad).fontWeight(.semibold)
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Last ten: \(m.recent.filter(\.good).count) good")
+                lastTen(m)
             }
         }
         .padding(.horizontal, 16)
@@ -223,14 +315,171 @@ struct SessionView: View {
         .floorCard()
     }
 
-    private func count(_ value: String, _ title: String, color: Color = .primary) -> some View {
+    private func count(_ value: String, _ title: String, color: Color = .primary, large: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title.weight(.semibold)).monospacedDigit().foregroundStyle(color)
-            Text(title).font(.footnote).foregroundStyle(.secondary)
+            Text(value).font(large ? Font.largeTitle.weight(.semibold) : Font.title.weight(.semibold)).monospacedDigit().foregroundStyle(color)
+            Text(title).font(large ? Font.subheadline : Font.footnote).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
+
+    /// HIIT: each round's bar, and this round's good rate.
+    private func rounds(_ m: LiveSet, large: Bool) -> some View {
+        HStack(spacing: 7) {
+            Text("Rounds").padding(.trailing, 4)
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(0..<m.roundsPlanned, id: \.self) { i in
+                    RoundBar(stats: i < m.rounds.count ? m.rounds[i] : nil,
+                             now: i == m.round - 1 && m.phase != .finished && !m.resting,
+                             tracked: m.tracking, perRound: m.ballsPerRound)
+                }
+            }
+            .frame(height: 22, alignment: .bottom)
+            Spacer(minLength: 0)
+            if m.tracking, let rate = m.rounds.last?.goodRate {
+                Text("This round " + Words.percent(rate))
+            }
+        }
+        .font(large ? Font.subheadline : Font.footnote)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Round \(m.round) of \(m.roundsPlanned)")
+    }
+
+    /// The last ten balls: their points as bars (green good, red missed), and the miss that comes up most.
+    private func lastTen(_ m: LiveSet) -> some View {
+        HStack(spacing: 7) {
+            Text("Last 10").padding(.trailing, 4)
+            if let balls = m.recentBalls {
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(Array(balls.enumerated()), id: \.offset) { _, b in
+                        PointsBar(points: b.score.total, good: b.misses.isEmpty)
+                    }
+                }
+                .frame(height: 22, alignment: .bottom)
+            } else {
+                ForEach(Array(m.recent.enumerated()), id: \.offset) { _, j in
+                    if j.good {
+                        Circle().fill(Theme.good).frame(width: 9, height: 9)
+                    } else {
+                        Circle().strokeBorder(Theme.bad, lineWidth: 2).frame(width: 9, height: 9)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            if let top = m.stats.topMiss {
+                Text(top.title).foregroundStyle(Theme.bad).fontWeight(.semibold)
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(lastTenLabel(m))
+    }
+
+    private func lastTenLabel(_ m: LiveSet) -> String {
+        var text = "Last ten: \(m.recent.filter(\.good).count) good"
+        if let balls = m.recentBalls, !balls.isEmpty {
+            text += ", \(Words.points(balls.map(\.score.total).reduce(0, +) / Double(balls.count))) points on average"
+        }
+        return text
+    }
+
+    /// The iPad's score, big: the set's score with the good rate, reps and time; HIIT's rounds.
+    private func scoreCard(_ m: LiveSet) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if standing(m) {
+                    Text(m.stats.score.map(Words.points) ?? "–").font(.system(size: heroSize, weight: .semibold))
+                    Text("Score").font(.title3).foregroundStyle(.secondary)
+                } else if m.tracking {
+                    Text("\(m.stats.reps)").font(.system(size: heroSize, weight: .semibold))
+                    Text("Reps").font(.title3).foregroundStyle(.secondary)
+                } else {
+                    Text("\(m.balls)").font(.system(size: heroSize, weight: .semibold))
+                    Text(m.balls == 1 ? "Ball" : "Balls").font(.title3).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(alignment: .top) {
+                if m.tracking {
+                    count(m.stats.goodRate.map { Words.percent($0) } ?? "–", "Good", color: Theme.good, large: true)
+                }
+                if standing(m) {
+                    count("\(m.stats.reps)", "Reps", large: true)
+                }
+                count(Words.clock(m.clock), "Time", large: true)
+            }
+            if m.hiit {
+                Divider()
+                rounds(m, large: true)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .floorCard()
+    }
+
+    /// Where you stand against the ball's hitting spot, and how far; the camera beside it when following (portrait).
+    private func standCard(_ m: LiveSet, picture showPicture: Bool) -> some View {
+        let offset: Vec2? = m.isRunning ? m.ball.flatMap { b in m.position.map { $0 - b.shot.ideal } } : nil
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Where you stand").font(.headline)
+                Spacer(minLength: 8)
+                Text(offset.map { Words.centimetres($0.length) } ?? "–").font(.title.weight(.semibold)).monospacedDigit()
+            }
+            .accessibilityElement(children: .combine)
+            HStack(alignment: .top, spacing: 12) {
+                StanceTarget(offset: offset, tolerance: m.settings.tolerance)
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 300)
+                if showPicture, let picture {
+                    RemotePictureView(picture: picture)
+                        .frame(maxHeight: 300)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(16)
+        .floorCard()
+    }
+
+    /// The last balls, newest first: points, where, and how it went.
+    private func ballsCard(_ balls: [BallRecord]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Last balls").font(.headline).padding(.bottom, 2)
+            ForEach(Array(balls.enumerated()), id: \.offset) { _, b in
+                HStack(spacing: 12) {
+                    Text(Words.points(b.score.total))
+                        .font(.title3.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(b.misses.isEmpty ? Theme.good : Theme.bad)
+                        .frame(width: 56, height: rowHeight - 12)
+                        .background((b.misses.isEmpty ? Theme.good : Theme.bad).opacity(0.14),
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(b.place).font(.headline).lineLimit(1)
+                        Text(ballWords(b)).font(.subheadline).foregroundStyle(b.misses.isEmpty ? Color.secondary : Theme.bad).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(height: rowHeight)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .floorCard()
+    }
+
+    private func ballWords(_ b: BallRecord) -> String {
+        (b.misses.isEmpty ? b.strokeName : b.misses.map(\.title).joined(separator: " · "))
+            + (b.distance.map { " · " + Words.centimetres($0) } ?? "")
+    }
+
+    // MARK: Buttons
 
     @ViewBuilder
     private func buttons(_ m: LiveSet) -> some View {
@@ -289,7 +538,8 @@ struct SessionView: View {
         }
         let rounds = m.hiit ? Words.plural(m.rounds.count, "round") + " · " : ""
         guard m.tracking, let rate = m.stats.goodRate else { return rounds + Words.plural(m.balls, "ball") + " in " + Words.clock(m.clock) }
-        return rounds + "\(Words.percent(rate)) good of \(Words.plural(m.stats.reps, "ball"))"
+        let score = m.stats.score.map { "Score \(Words.points($0)) · " } ?? ""
+        return rounds + score + "\(Words.percent(rate)) good of \(Words.plural(m.stats.reps, "ball"))"
     }
 }
 
@@ -310,5 +560,63 @@ struct RoundBar: View {
         guard let s = stats else { return 4 }
         if tracked, let rate = s.goodRate { return 22 * max(0.08, CGFloat(rate)) }
         return 22 * min(1, CGFloat(s.balls) / CGFloat(max(1, perRound)))
+    }
+}
+
+/// One ball's points as a bar out of 100: green when good, red when missed.
+struct PointsBar: View {
+    let points: Double
+    let good: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2, style: .continuous)
+            .fill(good ? Theme.good : Theme.bad)
+            .frame(width: 9, height: 22 * max(0.12, CGFloat(min(points, 100)) / 100))
+    }
+}
+
+/// Where you stand against the hitting spot, from above with the table ahead: rings at half the tolerance (every point
+/// for where you stand), the tolerance (on the spot), twice it, and four times it (no points from there). You are the
+/// white dot.
+struct StanceTarget: View {
+    let offset: Vec2?
+    let tolerance: Double
+
+    var body: some View {
+        Canvas { ctx, size in
+            let r = min(size.width, size.height) / 2 - 18
+            guard r > 10 else { return }
+            let c = CGPoint(x: size.width / 2, y: size.height / 2 + 8)
+            let t = max(tolerance, 1)
+            let k = r / (4 * t)
+            func ring(_ cm: Double) -> Path {
+                Path(ellipseIn: CGRect(x: c.x - cm * k, y: c.y - cm * k, width: 2 * cm * k, height: 2 * cm * k))
+            }
+            let on = offset.map { $0.length <= t } ?? false
+            ctx.fill(ring(4 * t), with: .color(Theme.floor))
+            ctx.fill(ring(t), with: .color(Theme.good.opacity(on ? 0.4 : 0.15)))
+            for cm in [4 * t, 2 * t] {
+                ctx.stroke(ring(cm), with: .color(Color.secondary.opacity(0.45)), lineWidth: 1.5)
+            }
+            ctx.stroke(ring(t), with: .color(Theme.good), lineWidth: 2)
+            ctx.stroke(ring(t / 2), with: .color(Theme.good.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            var cross = Path()
+            cross.move(to: CGPoint(x: c.x - r, y: c.y))
+            cross.addLine(to: CGPoint(x: c.x + r, y: c.y))
+            cross.move(to: CGPoint(x: c.x, y: c.y - r))
+            cross.addLine(to: CGPoint(x: c.x, y: c.y + r))
+            ctx.stroke(cross, with: .color(Color.secondary.opacity(0.3)), lineWidth: 1)
+            ctx.draw(Text("Table").font(.caption.weight(.semibold)).foregroundColor(.secondary), at: CGPoint(x: c.x, y: c.y - r - 10))
+            guard let o = offset else { return }
+            // You, kept inside the outer ring when further away.
+            var p = CGPoint(x: o.x * k, y: o.y * k)
+            let len = hypot(p.x, p.y)
+            if len > r - 8 { p = CGPoint(x: p.x / len * (r - 8), y: p.y / len * (r - 8)) }
+            let dot = CGRect(x: c.x + p.x - 11, y: c.y + p.y - 11, width: 22, height: 22)
+            ctx.fill(Path(ellipseIn: dot), with: .color(.white))
+            ctx.stroke(Path(ellipseIn: dot), with: .color(Theme.youRing), lineWidth: 3)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(offset.map { "You are \(Words.centimetres($0.length)) from the hitting spot" } ?? "Where you stand: no ball, or not seen")
     }
 }

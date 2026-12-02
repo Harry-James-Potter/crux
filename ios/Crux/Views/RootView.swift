@@ -2,7 +2,7 @@ import CruxKit
 import SwiftUI
 import UIKit
 
-/// Three tabs: Drill, Activity, Settings. The pods and the camera open as sheets; a set fills the screen.
+/// Four tabs: Drill, Progress, Activity, Settings. The pods and the camera open as sheets; a set fills the screen.
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
@@ -12,8 +12,11 @@ struct RootView: View {
             NavigationStack { DrillView() }
                 .tabItem { Label("Drill", systemImage: "scope") }
                 .tag(AppModel.Tab.drill)
+            NavigationStack { DashboardView() }
+                .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
+                .tag(AppModel.Tab.progress)
             NavigationStack { ActivityView() }
-                .tabItem { Label("Activity", systemImage: "chart.bar.xaxis") }
+                .tabItem { Label("Activity", systemImage: "list.bullet") }
                 .tag(AppModel.Tab.activity)
             NavigationStack { SettingsView() }
                 .tabItem { Label("Settings", systemImage: "gearshape") }
@@ -46,61 +49,20 @@ struct StatusLabel: View {
     }
 }
 
-/// The drill page: the layout, the table, the drill's main settings, and Start.
+/// The drill page: the layout, the table, the drill's main settings, and Start. On an iPad, the table on the left and
+/// the settings beside it, with the last 7 days.
 struct DrillView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        @Bindable var model = model
-        let layout = model.settings.layout
-        let ready = model.shownStatus.ready
-        VStack(spacing: 12) {
-            Picker("Layout", selection: $model.settings.layout) {
-                ForEach(TableLayout.allCases) { l in
-                    Text(l.title).tag(l)
-                }
+        Group {
+            if sizeClass == .regular {
+                wide
+            } else {
+                narrow
             }
-            .pickerStyle(.segmented)
-
-            Picker("Mode", selection: $model.settings.mode) {
-                ForEach(DrillMode.allCases, id: \.self) { m in
-                    Text(m.title).tag(m)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            TableView(scene: TableScene(layout: layout, missing: ready.isEmpty ? [] : Set(layout.slots.map(\.id)).subtracting(ready)),
-                      label: "The table from above: \(layout.title), \(ready.count) of \(layout.slots.count) pods ready")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            HStack(spacing: model.settings.mode == .hiit ? 8 : 10) {
-                Menu {
-                    Picker("Ball every", selection: $model.settings.interval) {
-                        ForEach(DrillSettings.intervals, id: \.self) { v in
-                            Text(Words.seconds(v)).tag(v)
-                        }
-                    }
-                } label: {
-                    Tile(title: "Ball every", value: Words.seconds(model.settings.interval))
-                }
-                if model.settings.mode == .hiit {
-                    hiitTiles
-                } else {
-                    setTiles
-                }
-            }
-
-            Button(startTitle) { model.startSet() }
-                .buttonStyle(ProminentButtonStyle())
-                .accessibilityIdentifier("start")
-            Text(hint)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
         .background(Theme.floor.ignoresSafeArea())
         .navigationTitle("Drill")
         .toolbar {
@@ -142,6 +104,98 @@ struct DrillView: View {
                 .accessibilityLabel("More")
             }
         }
+    }
+
+    private var narrow: some View {
+        VStack(spacing: 12) {
+            pickers
+            table
+            HStack(spacing: model.settings.mode == .hiit ? 8 : 10) {
+                tiles
+            }
+            start
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private var wide: some View {
+        HStack(alignment: .top, spacing: 28) {
+            table
+            VStack(alignment: .leading, spacing: 14) {
+                pickers
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    tiles
+                }
+                if !model.sessions.isEmpty {
+                    Button { model.tab = .progress } label: {
+                        WeekCard(report: ProgressReport(records: model.sessions, since: Date().addingTimeInterval(-7 * 86_400)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens Progress")
+                }
+                Spacer(minLength: 0)
+                start
+            }
+            .frame(width: 380)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+    }
+
+    @ViewBuilder private var pickers: some View {
+        @Bindable var model = model
+        Picker("Layout", selection: $model.settings.layout) {
+            ForEach(TableLayout.allCases) { l in
+                Text(l.title).tag(l)
+            }
+        }
+        .pickerStyle(.segmented)
+
+        Picker("Mode", selection: $model.settings.mode) {
+            ForEach(DrillMode.allCases, id: \.self) { m in
+                Text(m.title).tag(m)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var table: some View {
+        let layout = model.settings.layout
+        let ready = model.shownStatus.ready
+        return TableView(scene: TableScene(layout: layout, missing: ready.isEmpty ? [] : Set(layout.slots.map(\.id)).subtracting(ready)),
+                         label: "The table from above: \(layout.title), \(ready.count) of \(layout.slots.count) pods ready")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var tiles: some View {
+        @Bindable var model = model
+        Menu {
+            Picker("Ball every", selection: $model.settings.interval) {
+                ForEach(DrillSettings.intervals, id: \.self) { v in
+                    Text(Words.seconds(v)).tag(v)
+                }
+            }
+        } label: {
+            Tile(title: "Ball every", value: Words.seconds(model.settings.interval))
+        }
+        if model.settings.mode == .hiit {
+            hiitTiles
+        } else {
+            setTiles
+        }
+    }
+
+    @ViewBuilder private var start: some View {
+        Button(startTitle) { model.startSet() }
+            .buttonStyle(ProminentButtonStyle())
+            .accessibilityIdentifier("start")
+        Text(hint)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var setTiles: some View {

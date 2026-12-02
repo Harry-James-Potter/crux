@@ -71,6 +71,59 @@ final class ProgressTests: XCTestCase {
         XCTAssertNil(r.averageDistance)
     }
 
+    func testASetThatCantBeReadLeavesTheOthers() throws {
+        let sets = SampleHistory.make(count: 3, now: Date(timeIntervalSince1970: 1_800_000_000))
+        let good = String(decoding: try JSONEncoder().encode(sets), as: UTF8.self)
+        XCTAssertTrue(good.hasPrefix("[") && good.hasSuffix("]"))
+        let broken = "[" + #"{"id":"not a set"},"# + String(good.dropFirst().dropLast()) + #",{"reps":"three"}]"#
+        let data = Data(broken.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode([SessionRecord].self, from: data))
+        XCTAssertEqual(SessionRecord.list(from: data), sets)
+        XCTAssertEqual(SessionRecord.list(from: Data("nonsense".utf8)), [])
+    }
+
+    func testTheSetScreenShowsEachBallsPoints() throws {
+        var m = DrillMachine(settings: DrillSettings(), tracking: true, seed: 5)
+        var player = SimulatedPlayer(level: .accurate, rightHanded: true, seed: 6)
+        var at = SimulatedPlayer.ready(rightHanded: true)
+        var t = 0.0
+        var judged = 0, shown = 0
+        m.start(at: t)
+        while judged < 4, t < 60 {
+            t += 1.0 / 60
+            if m.ball != nil, let bt = m.ballTime {
+                at = player.hips(at: bt)
+                m.see(Pose(time: t, hips: at, wrist: player.wrist(at: bt)))
+            }
+            for e in m.tick(at: t) {
+                if case .ball = e, let b = m.ball { player.plan(b.shot, interval: 1.25, tolerance: 10, from: at) }
+                if case .judged = e {
+                    judged += 1
+                    let live = LiveSet(m)
+                    XCTAssertEqual(live.recentBalls?.count, judged)
+                    if m.ball?.judgement != nil {
+                        shown += 1
+                        XCTAssertEqual(live.ballScore, live.recentBalls?.last?.score)
+                        XCTAssertEqual(live.recentBalls?.last?.target, m.ball?.target.id)
+                    } else {
+                        // Judged as the next ball came: that one has no points yet.
+                        XCTAssertNil(live.ballScore)
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(judged, 4)
+        XCTAssertGreaterThan(shown, 0)
+        // The next ball, not judged yet: no points.
+        while m.ball == nil || m.ball?.judgement != nil, t < 70 {
+            t += 1.0 / 60
+            _ = m.tick(at: t)
+        }
+        XCTAssertNil(LiveSet(m).ballScore)
+        let back = try JSONDecoder().decode(LiveSet.self, from: JSONEncoder().encode(LiveSet(m)))
+        XCTAssertEqual(back, LiveSet(m))
+    }
+
     func testProgressOverTheWeeks() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let history = SampleHistory.make(count: 15, now: now)
@@ -96,9 +149,14 @@ final class ProgressTests: XCTestCase {
         XCTAssertGreaterThan(report.thisWeek.sets, 0)
         XCTAssertGreaterThan(report.lastWeek.sets, 0)
         XCTAssertNotNil(report.thisWeek.score)
+        XCTAssertEqual(report.period.sets, 15)
+        XCTAssertEqual(report.period.balls, history.reduce(0) { $0 + $1.balls })
+        XCTAssertNotNil(report.period.distance)
+        XCTAssertNotNil(report.period.lockTime)
         // Only the last fortnight.
         let recent = ProgressReport(records: history, since: now.addingTimeInterval(-14 * 86_400), now: now)
         XCTAssertLessThan(recent.sets.count, report.sets.count)
+        XCTAssertEqual(recent.period.sets, history.filter { $0.date >= now.addingTimeInterval(-14 * 86_400) }.count)
     }
 
     func testDaysInARow() {

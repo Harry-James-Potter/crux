@@ -138,7 +138,7 @@ struct ActivityView: View {
     var body: some View {
         Group {
             if model.sessions.isEmpty {
-                ContentUnavailableView("No sets yet", systemImage: "chart.bar.xaxis", description: Text("Sets you play show up here."))
+                ContentUnavailableView("No sets yet", systemImage: "list.bullet", description: Text("Sets you play show up here."))
             } else {
                 List {
                     ForEach(model.sessions) { s in
@@ -168,31 +168,43 @@ struct ActivityView: View {
     }
 }
 
+/// A set in Activity: when, what, and its score (or its good rate, for sets saved before the score).
 struct SessionRow: View {
     let record: SessionRecord
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(record.date, format: .dateTime.weekday(.abbreviated).day().month().hour().minute())
                     .font(.headline)
-                Spacer()
-                if let rate = record.stats.goodRate, record.tracked {
-                    Text(Words.percent(rate)).font(.headline).foregroundStyle(Theme.good).monospacedDigit()
-                }
+                Text(details).font(.subheadline).foregroundStyle(.secondary)
             }
-            Text(details).font(.subheadline).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            if record.tracked, let score = record.stats.score {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(Words.points(score)).font(.title2.weight(.semibold))
+                    Text("Score").font(.caption).foregroundStyle(.secondary)
+                }
+            } else if record.tracked, let rate = record.stats.goodRate {
+                Text(Words.percent(rate)).font(.headline).foregroundStyle(Theme.good).monospacedDigit()
+            }
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 
     private var details: String {
+        var parts: [String]
         if let h = record.hiit {
-            return ["HIIT", "\(h.rounds.count) × \(h.perRound) balls", record.layout.title, Words.clock(record.duration)]
-                .joined(separator: " · ")
+            parts = ["HIIT", "\(h.rounds.count) × \(h.perRound) balls", record.layout.title, Words.clock(record.duration)]
+        } else {
+            parts = [record.layout.title, Words.plural(record.balls, "ball"), Words.clock(record.duration)]
         }
-        var parts = [record.layout.title, Words.plural(record.balls, "ball"), Words.clock(record.duration)]
-        if !record.tracked { parts.append("lights only") }
+        if !record.tracked {
+            parts.append("lights only")
+        } else if record.stats.score != nil, let rate = record.stats.goodRate {
+            parts.append(Words.percent(rate) + " good")
+        }
         return parts.joined(separator: " · ")
     }
 }
@@ -226,6 +238,18 @@ struct SessionDetail: View {
                     }
                 }
             }
+            if record.tracked, let score = record.stats.score, let b = record.stats.breakdown {
+                Section("Score") {
+                    LabeledContent("Score", value: "\(Words.points(score)) of 100")
+                    ForEach(BallScore.Part.allCases, id: \.self) { part in
+                        MeterRow(title: part.title, value: b[part], max: part.max, figure: "\(Words.points(b[part])) of \(Int(part.max))")
+                            .padding(.vertical, 2)
+                    }
+                    if let d = record.averageDistance {
+                        LabeledContent("From the spot", value: Words.centimetres(d))
+                    }
+                }
+            }
             if record.tracked {
                 Section("Judged") {
                     LabeledContent("Good", value: "\(record.stats.good) of \(record.stats.reps)")
@@ -241,8 +265,39 @@ struct SessionDetail: View {
                     }
                 }
             }
+            if let log = record.log, !log.isEmpty {
+                Section("Balls") {
+                    ForEach(Array(log.enumerated()), id: \.offset) { i, ball in
+                        BallRow(number: i + 1, ball: ball)
+                    }
+                }
+            }
         }
         .navigationTitle(Text(record.date, format: .dateTime.day().month().hour().minute()))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// One ball of a set: its number, where it went, how it went, and its points.
+struct BallRow: View {
+    let number: Int
+    let ball: BallRecord
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("\(number)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().frame(minWidth: 24, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ball.place)
+                Text(words).font(.subheadline).foregroundStyle(ball.misses.isEmpty ? Color.secondary : Theme.bad)
+            }
+            Spacer(minLength: 8)
+            Text(Words.points(ball.score.total)).font(.headline).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var words: String {
+        (ball.misses.isEmpty ? ball.strokeName : ball.misses.map(\.title).joined(separator: " · "))
+            + (ball.distance.map { " · " + Words.centimetres($0) } ?? "")
     }
 }

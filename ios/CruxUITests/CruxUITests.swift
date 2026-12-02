@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Goes through the main screens with the demo player and keeps a screenshot of each (CI publishes them).
@@ -6,11 +7,27 @@ final class CruxUITests: XCTestCase {
         continueAfterFailure = true
     }
 
+    private var iPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     private func keep(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
+        shot.name = (iPad ? "ipad-" : "") + name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// A tab, in the tab bar (or wherever the iPad shows its tabs).
+    @discardableResult
+    private func openTab(_ app: XCUIApplication, _ name: String) -> Bool {
+        let inBar = app.tabBars.buttons[name]
+        if inBar.waitForExistence(timeout: 5) {
+            inBar.tap()
+            return true
+        }
+        let button = app.buttons[name].firstMatch
+        guard button.waitForExistence(timeout: 3) else { return false }
+        button.tap()
+        return true
     }
 
     func testScreens() {
@@ -38,21 +55,15 @@ final class CruxUITests: XCTestCase {
         let done = app.buttons["Done"].firstMatch
         if done.waitForExistence(timeout: 5) { done.tap() }
 
-        let activity = app.tabBars.buttons["Activity"]
-        if activity.waitForExistence(timeout: 5) {
-            activity.tap()
+        if openTab(app, "Activity") {
             sleep(1)
             keep(app, "5-activity")
         }
-        let settings = app.tabBars.buttons["Settings"]
-        if settings.waitForExistence(timeout: 5) {
-            settings.tap()
+        if openTab(app, "Settings") {
             sleep(1)
             keep(app, "6-settings")
         }
-        let drill = app.tabBars.buttons["Drill"]
-        if drill.waitForExistence(timeout: 5) {
-            drill.tap()
+        if openTab(app, "Drill") {
             let twelve = app.buttons["12 on my side"]
             if twelve.waitForExistence(timeout: 5) { twelve.tap() }
             sleep(1)
@@ -106,9 +117,7 @@ final class CruxUITests: XCTestCase {
         keep(app, "hiit-5-done")
         let done = app.buttons["Done"].firstMatch
         if done.waitForExistence(timeout: 5) { done.tap() }
-        let activity = app.tabBars.buttons["Activity"]
-        if activity.waitForExistence(timeout: 5) {
-            activity.tap()
+        if openTab(app, "Activity") {
             let row = app.cells.firstMatch
             if row.waitForExistence(timeout: 5) {
                 row.tap()
@@ -133,6 +142,14 @@ final class CruxUITests: XCTestCase {
         XCTAssertTrue(labelled(app, "What the camera sees").waitForExistence(timeout: 15))
         sleep(4)
         keep(app, "follow-2-set")
+        if iPad {
+            // On a stand by the table, the iPad may well be on its side.
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+            keep(app, "follow-2-set-landscape")
+            XCUIDevice.shared.orientation = .portrait
+            sleep(2)
+        }
         pause.tap()
         let resume = app.buttons["Resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 15))
@@ -148,9 +165,7 @@ final class CruxUITests: XCTestCase {
         let done = app.buttons["Done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 20))
         done.tap()
-        let settings = app.tabBars.buttons["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
-        settings.tap()
+        XCTAssertTrue(openTab(app, "Settings"))
         let following = app.buttons["Following iPhone"].firstMatch
         for _ in 0 ..< 4 where !following.exists { app.swipeUp() }
         if following.waitForExistence(timeout: 10) {
@@ -158,6 +173,45 @@ final class CruxUITests: XCTestCase {
             sleep(2)
             keep(app, "follow-4-sheet")
         }
+    }
+
+    /// Progress, over sets played on the last weeks; a set's page with its points, ball by ball.
+    func testProgress() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-History"]
+        app.launch()
+        XCTAssertTrue(app.buttons["start"].waitForExistence(timeout: 20))
+        if iPad { keep(app, "progress-0-drill") }
+        XCTAssertTrue(openTab(app, "Progress"))
+        XCTAssertTrue(labelled(app, "Score per set").waitForExistence(timeout: 10))
+        keep(app, "progress-1")
+        app.swipeUp()
+        sleep(1)
+        keep(app, "progress-2")
+        app.swipeUp()
+        sleep(1)
+        keep(app, "progress-3")
+        if iPad {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(2)
+            app.swipeDown()
+            app.swipeDown()
+            sleep(1)
+            keep(app, "progress-4-landscape")
+            XCUIDevice.shared.orientation = .portrait
+            sleep(2)
+        }
+        XCTAssertTrue(openTab(app, "Activity"))
+        let row = app.cells.firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        keep(app, "progress-5-activity")
+        row.tap()
+        sleep(1)
+        keep(app, "progress-6-set")
+        app.swipeUp()
+        app.swipeUp()
+        sleep(1)
+        keep(app, "progress-7-balls")
     }
 
     func testDarkSet() {

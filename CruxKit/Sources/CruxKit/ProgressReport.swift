@@ -45,6 +45,8 @@ public struct ProgressReport: Equatable, Sendable {
 
     /// Judged sets, oldest first.
     public var sets: [SetPoint]
+    /// Every set from `since` on, judged or not.
+    public var period: Window
     /// The last 7 days, today included, and the 7 days before.
     public var thisWeek: Window
     public var lastWeek: Window
@@ -60,6 +62,7 @@ public struct ProgressReport: Equatable, Sendable {
     /// look at every set).
     public init(records: [SessionRecord], since: Date? = nil, now: Date = Date(), calendar: Calendar = .current) {
         let inRange = records.filter { r in since.map { r.date >= $0 } ?? true }
+        period = ProgressReport.window(inRange)
         let judged = inRange.filter { $0.tracked && $0.stats.reps > 0 }.sorted { $0.date < $1.date }
         sets = judged.map { r in
             SetPoint(id: r.id, date: r.date, score: r.stats.score, goodRate: r.stats.goodRate, distance: r.averageDistance,

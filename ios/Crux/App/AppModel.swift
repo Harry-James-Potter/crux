@@ -8,7 +8,7 @@ import Observation
 @Observable
 final class AppModel {
     enum Tab: Hashable {
-        case drill, activity, settings
+        case drill, progress, activity, settings
     }
 
     enum Sheet: String, Identifiable {
@@ -81,7 +81,8 @@ final class AppModel {
             appearance = args.contains("-Dark") ? .dark : .light
             demoPlayer = true
             allowFollowers = false
-            sessions = []
+            // Sets over the last weeks, for Progress.
+            sessions = args.contains("-History") ? SampleHistory.make() : []
         } else {
             settings = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
             placement = AppModel.load(Placement.self, AppModel.placementKey) ?? Placement()
@@ -138,6 +139,10 @@ final class AppModel {
 
     var tableMarked: Bool { homography != nil }
 
+    /// The camera in use (marking the table, a set it judges, a device following its pictures): the iPad stays upright,
+    /// as the picture and the table's corners are.
+    var needsPortrait: Bool { sheet == .camera || camera.running }
+
     var seesYou: Bool { camera.running && camera.latest?.hips != nil }
 
     var podsText: String {
@@ -183,7 +188,7 @@ final class AppModel {
 
     private static func loadSessions() -> [SessionRecord] {
         guard let url = sessionsURL, let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([SessionRecord].self, from: data)) ?? []
+        return SessionRecord.list(from: data)
     }
 
     private func saveSessions() {

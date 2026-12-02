@@ -18,6 +18,8 @@ struct TableScene: Equatable {
     var halfOnly = false
     /// Spots without a pod, drawn as dashed rings.
     var missing: Set<String> = []
+    /// Progress: each target spot's points per ball (slot id → 0…100), printed on it in its colour.
+    var heat: [String: Double]?
 }
 
 /// The table from above, on the floor: the pods, the camera behind the far end, the ball and you.
@@ -99,6 +101,18 @@ struct TableView: View {
         // The pods.
         for slot in scene.layout.slots where !(scene.halfOnly && slot.half == .far) {
             let c = slot.position
+            if let heat = scene.heat {
+                if let v = heat[slot.id] {
+                    ctx.fill(circle(c, 9.5), with: .color(Theme.heat(v)))
+                    ctx.stroke(circle(c, 9.5), with: .color(.white.opacity(0.9)), lineWidth: max(1, 1.2 * k))
+                    ctx.draw(Text(Words.points(v)).font(.system(size: max(9, 8 * k), weight: .semibold)).foregroundColor(Theme.onPod),
+                             at: pt(c.x, c.y))
+                } else {
+                    ctx.fill(circle(c, 5.2), with: .color(Theme.podOff))
+                    ctx.stroke(circle(c, 5.2), with: .color(.white.opacity(0.6)), lineWidth: max(0.8, 1.2 * k))
+                }
+                continue
+            }
             if let placed = scene.placed {
                 if placed.contains(slot.id) {
                     ctx.fill(circle(c, 5.4), with: .color(Theme.color(.placed)))

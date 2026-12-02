@@ -135,6 +135,9 @@ public enum Words {
 
     public static func centimetres(_ v: Double) -> String { "\(Int(v.rounded())) cm" }
 
+    /// A score or a ball's points, rounded: "78".
+    public static func points(_ v: Double) -> String { "\(Int(v.rounded()))" }
+
     public static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 
     public static func setLength(_ n: Int) -> String { n == 0 ? "No limit" : plural(n, "ball") }

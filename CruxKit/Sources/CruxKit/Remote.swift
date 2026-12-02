@@ -25,6 +25,10 @@ public struct LiveSet: Equatable, Codable, Sendable {
     public var workLeft: Double?
     /// Measuring your stance: the stances found so far (each stroke keeps `base`'s until it has enough swings).
     public var measured: Stances?
+    /// The last balls judged with their points, up to 10 (none while measuring).
+    public var recentBalls: [BallRecord]?
+    /// The points of the ball in play, once it's judged.
+    public var ballScore: BallScore?
 
     public init(_ m: DrillMachine, base: Stances = .standard) {
         phase = m.phase
@@ -47,6 +51,8 @@ public struct LiveSet: Equatable, Codable, Sendable {
         resting = m.resting
         workLeft = m.workLeft
         measured = m.measuring ? m.calibrator.result(base: base) : nil
+        recentBalls = m.log.isEmpty ? nil : Array(m.log.suffix(10))
+        ballScore = m.ball?.judgement != nil && !m.measuring ? m.log.last?.score : nil
     }
 
     public var isRunning: Bool { phase == .running }
