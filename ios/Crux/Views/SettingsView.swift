@@ -78,6 +78,18 @@ struct SettingsView: View {
                 Text("The demo player moves on screen instead of you: no camera needed.")
             }
 
+            Section {
+                Toggle("Let another device follow", isOn: Binding(get: { model.allowFollowers }, set: { model.setAllowFollowers($0) }))
+                if !model.host.followers.isEmpty {
+                    LabeledContent("Following now", value: model.host.followers.joined(separator: ", "))
+                }
+                Button(model.following ? "Following \(model.follower.device)" : "Follow another device") { model.sheet = .follow }
+            } header: {
+                Text("Remote")
+            } footer: {
+                Text("Your iPad or another iPhone with Crux sees this device's sets live, with its camera, and starts, pauses and stops them.")
+            }
+
             Section("Appearance") {
                 Picker("Appearance", selection: Binding(get: { model.appearance }, set: { model.setAppearance($0) })) {
                     ForEach(Appearance.allCases) { a in Text(a.title).tag(a) }

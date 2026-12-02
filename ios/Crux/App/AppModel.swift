@@ -1,5 +1,6 @@
 import CruxKit
 import Foundation
+import UIKit
 import Observation
 
 /// The app's state: settings, the pods and their spots, the camera and the table's corners, the set being played, and the
@@ -11,13 +12,15 @@ final class AppModel {
     }
 
     enum Sheet: String, Identifiable {
-        case pods, camera
+        case pods, camera, follow
         var id: String { rawValue }
     }
 
     var settings: DrillSettings
     var appearance: Appearance
     var demoPlayer: Bool
+    /// Another device may follow this one's set (Settings › Let another device follow).
+    private(set) var allowFollowers: Bool
     var tab: Tab = .drill
     var sheet: Sheet? = nil
     var sessionOpen = false
@@ -36,11 +39,20 @@ final class AppModel {
     let camera = CameraService()
     let engine = DrillEngine()
     let tones = Tones()
+    /// This device's set, followed from another; or the set followed on another device.
+    let host = RemoteHost()
+    let follower = RemoteFollower()
 
     @ObservationIgnored private var homography: Homography? = nil
     /// The camera worked out from the corners, with the picture's shape and the lens it was made for.
     @ObservationIgnored private var tableCamera: (aspect: Double, fov: Double?, camera: TableCamera?)?
     @ObservationIgnored private var cameraForSession = false
+    @ObservationIgnored private var cameraForFollowers = false
+    @ObservationIgnored private var broadcast: Timer?
+    @ObservationIgnored private var followedOnce = false
+    @ObservationIgnored private var podsReleased = false
+    @ObservationIgnored private var sheetClosed = Date.distantPast
+    @ObservationIgnored private var testPictures = 0
     @ObservationIgnored private let defaults = UserDefaults.standard
     /// UI tests: nothing saved or loaded, no Bluetooth or camera, the demo player on.
     let testing = ProcessInfo.processInfo.arguments.contains("-UITesting")
@@ -50,6 +62,7 @@ final class AppModel {
     private static let marksKey = "crux.marks"
     private static let appearanceKey = "crux.appearance"
     private static let demoKey = "crux.demo"
+    private static let followKey = "crux.allowFollowers"
 
     init() {
         let d = UserDefaults.standard
@@ -67,6 +80,7 @@ final class AppModel {
             marks = TableMarks()
             appearance = args.contains("-Dark") ? .dark : .light
             demoPlayer = true
+            allowFollowers = false
             sessions = []
         } else {
             settings = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
@@ -79,6 +93,7 @@ final class AppModel {
             demoPlayer = d.bool(forKey: AppModel.demoKey)
             #endif
             sessions = AppModel.loadSessions()
+            allowFollowers = d.bool(forKey: AppModel.followKey)
         }
         homography = marks.homography
         pods.remembered = rememberedPods
@@ -86,10 +101,19 @@ final class AppModel {
         camera.onBody = { [weak self] body in self?.saw(body) }
         engine.onLights = { [weak self] lights in self?.show(lights) }
         engine.onEvents = { [weak self] events in self?.handle(events) }
+        host.onCommand = { [weak self] c in self?.remote(c) }
+        follower.onState = { [weak self] s in self?.followed(s) }
+        follower.onEnd = { [weak self] in self?.followingEnded() }
+        camera.onPicture = { [weak self] jpeg, body in self?.sendPicture(jpeg, body) }
+        if testing, args.contains("-Following") {
+            // The UI tests: follow this app's own set, through the wire format as the network would carry it.
+            DispatchQueue.main.async { [weak self] in self?.followItself() }
+        }
     }
 
     func activate() {
         if !testing { pods.activate() }
+        if allowFollowers { startHosting() }
     }
 
     /// The camera, for the Camera sheet.
@@ -234,6 +258,14 @@ final class AppModel {
     // MARK: Sets
 
     func startSet(measuring: Bool = false) {
+        if following {
+            follower.send(measuring ? .measure(settings) : .start(settings))
+            return
+        }
+        startLocalSet(measuring: measuring)
+    }
+
+    private func startLocalSet(measuring: Bool = false) {
         guard !engine.machine.isActive else {
             sessionOpen = true
             return
@@ -250,10 +282,26 @@ final class AppModel {
     }
 
     func endSet() {
+        if following { return follower.send(.stop) }
         engine.stop()
     }
 
+    func pauseSet() {
+        if following { return follower.send(.pause) }
+        engine.pause()
+    }
+
+    func resumeSet() {
+        if following { return follower.send(.resume) }
+        engine.resume()
+    }
+
     func closeSession() {
+        if following { return follower.send(.close) }
+        closeLocalSession()
+    }
+
+    private func closeLocalSession() {
         if engine.machine.isActive { engine.stop() }
         sessionOpen = false
         if cameraForSession {
@@ -267,6 +315,7 @@ final class AppModel {
     var measuredStances: Stances { engine.machine.calibrator.result(base: settings.stances) }
 
     func useMeasuredStance() {
+        if following { return follower.send(.useStance) }
         settings.stances = measuredStances
         saveSettings()
     }
@@ -365,5 +414,212 @@ final class AppModel {
                 break
             }
         }
+    }
+}
+
+// MARK: Following
+
+/// What the set screen shows around the set: this device's pods and camera, or those of the device it follows.
+struct SetStatus: Equatable {
+    var pods: String
+    var ready: Set<String>
+    var demo: Bool
+    var seesYou: Bool
+    var tableMarked: Bool
+}
+
+extension AppModel {
+    /// This device follows a set running on another one.
+    var following: Bool { follower.following }
+
+    /// What the set screen shows: this device's set, or the one it follows.
+    var shownLive: LiveSet {
+        if following, let s = follower.state { return s.live }
+        return LiveSet(engine.machine, base: settings.stances)
+    }
+
+    var shownStatus: SetStatus {
+        if following, let s = follower.state {
+            return SetStatus(pods: s.pods, ready: s.ready, demo: s.demo, seesYou: s.seesYou, tableMarked: s.tableMarked)
+        }
+        return SetStatus(pods: podsText, ready: readySpots, demo: demoPlayer, seesYou: seesYou, tableMarked: tableMarked)
+    }
+
+    func follow(_ d: RemoteFollower.Found) {
+        follower.follow(d)
+    }
+
+    func stopFollowing() {
+        follower.stop()
+    }
+
+    func setAllowFollowers(_ on: Bool) {
+        allowFollowers = on
+        if !testing { UserDefaults.standard.set(on, forKey: AppModel.followKey) }
+        if on { startHosting() } else { stopHosting() }
+    }
+
+    fileprivate func startHosting() {
+        host.start()
+        startBroadcast()
+    }
+
+    fileprivate func stopHosting() {
+        host.stop()
+        updateFollowerCamera()
+    }
+
+    /// The set, 15 times a second, to the devices following.
+    fileprivate func startBroadcast() {
+        guard broadcast == nil else { return }
+        let t = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self] _ in self?.sendState() }
+        RunLoop.main.add(t, forMode: .common)
+        broadcast = t
+    }
+
+    private func sendState() {
+        updateFollowerCamera()
+        // Awake while a device follows: asleep, this one would drop it.
+        let awake = !host.followers.isEmpty || sessionOpen
+        if !testing, UIApplication.shared.isIdleTimerDisabled != awake { UIApplication.shared.isIdleTimerDisabled = awake }
+        guard !host.followers.isEmpty else { return }
+        host.send(.state(RemoteState(sessionOpen: sessionOpen, live: LiveSet(engine.machine, base: settings.stances), pods: podsText,
+                                     ready: readySpots, demo: demoPlayer, seesYou: seesYou, tableMarked: tableMarked,
+                                     settings: settings)))
+        if testing, host.wantsPictures { sendTestPicture() }
+    }
+
+    /// The camera runs while a device following wants its pictures, to check what it sees.
+    private func updateFollowerCamera() {
+        let want = host.wantsPictures && !testing
+        camera.sendPictures = want
+        guard want != cameraForFollowers else { return }
+        cameraForFollowers = want
+        if want { camera.start() } else { camera.stop() }
+    }
+
+    fileprivate func sendPicture(_ jpeg: Data, _ body: BodyPoints) {
+        guard host.wantsPictures else { return }
+        let wrist = body.wrist(rightHanded: settings.rightHanded)
+        host.send(.picture(RemotePicture(jpeg: jpeg, hips: body.hips.map { Vec2($0.x, $0.y) }, wrist: wrist.map { Vec2($0.x, $0.y) },
+                                         corners: marks.corners)))
+    }
+
+    /// What a device following asks.
+    fileprivate func remote(_ c: RemoteCommand) {
+        let m = engine.machine
+        // A sheet open on this device (the pods, the camera) closes first: the set screen can't open over it.
+        let opensTheSet: Bool
+        switch c {
+        case .start, .measure, .again: opensTheSet = true
+        default: opensTheSet = false
+        }
+        if sheet != nil, !m.isActive, opensTheSet {
+            sheet = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.remote(c) }
+            return
+        }
+        switch c {
+        case let .start(s):
+            guard !m.isActive else { return }
+            settings = settings.withDrill(from: s)
+            startLocalSet()
+        case let .measure(s):
+            guard !m.isActive else { return }
+            settings = settings.withDrill(from: s)
+            startLocalSet(measuring: true)
+        case .pause:
+            if m.phase == .running || m.phase == .rest { engine.pause() }
+        case .resume:
+            if m.phase == .paused { engine.resume() }
+        case .stop:
+            if m.isActive { engine.stop() }
+        case .again:
+            if !m.isActive { startLocalSet(measuring: measuring) }
+        case .close:
+            if !m.isActive { closeLocalSession() }
+        case .useStance:
+            guard !m.isActive, measuring else { return }
+            settings.stances = measuredStances
+            saveSettings()
+            closeLocalSession()
+        case .pictures:
+            break
+        }
+    }
+
+    /// The set followed changed: the set screen opens and closes with the other device's, and this device lets go of its
+    /// pods (they can only be connected to one device).
+    fileprivate func followed(_ s: RemoteState) {
+        if !followedOnce {
+            followedOnce = true
+            settings = settings.withDrill(from: s.settings)
+            releasePods()
+        }
+        if !testing, !UIApplication.shared.isIdleTimerDisabled { UIApplication.shared.isIdleTimerDisabled = true }
+        // The set screen opens with the other device's, once a sheet open here has gone.
+        if s.sessionOpen, !sessionOpen, sheet != nil {
+            sheet = nil
+            sheetClosed = Date()
+            return
+        }
+        if s.sessionOpen, !sessionOpen, Date().timeIntervalSince(sheetClosed) < 0.7 { return }
+        if sessionOpen != s.sessionOpen { sessionOpen = s.sessionOpen }
+    }
+
+    fileprivate func followingEnded() {
+        followedOnce = false
+        if !testing, !sessionOpen { UIApplication.shared.isIdleTimerDisabled = false }
+        if sessionOpen, !engine.machine.isActive { sessionOpen = false }
+        restorePods()
+    }
+
+    private func releasePods() {
+        guard !podsReleased, !testing else { return }
+        podsReleased = true
+        pods.remembered = []
+        for p in pods.ready { pods.disconnect(p) }
+    }
+
+    private func restorePods() {
+        guard podsReleased else { return }
+        podsReleased = false
+        pods.remembered = Set(placement.pods.values.compactMap { UUID(uuidString: $0) })
+    }
+
+    /// The UI tests: this app follows its own set, through a loopback in the wire format.
+    fileprivate func followItself() {
+        let (hostEnd, followerEnd) = LoopbackLink.pair()
+        host.attach(hostEnd)
+        follower.connect(followerEnd, name: "iPhone")
+        startBroadcast()
+    }
+
+    /// The UI tests: a drawn camera picture (no camera in the simulator), with the hips and wrist on it.
+    private func sendTestPicture() {
+        testPictures += 1
+        guard testPictures % 5 == 1 else { return }
+        let size = CGSize(width: 203, height: 360)
+        let corners = [Vec2(0.26, 0.47), Vec2(0.74, 0.47), Vec2(0.93, 0.62), Vec2(0.07, 0.62)]
+        let image = UIGraphicsImageRenderer(size: size).image { r in
+            let c = r.cgContext
+            c.setFillColor(UIColor(white: 0.32, alpha: 1).cgColor)
+            c.fill(CGRect(origin: .zero, size: size))
+            c.setFillColor(UIColor(white: 0.42, alpha: 1).cgColor)
+            c.fill(CGRect(x: 0, y: size.height * 0.55, width: size.width, height: size.height * 0.45))
+            c.setFillColor(UIColor(white: 0.08, alpha: 1).cgColor)
+            c.beginPath()
+            for (i, p) in corners.enumerated() {
+                let q = CGPoint(x: p.x * size.width, y: p.y * size.height)
+                if i == 0 { c.move(to: q) } else { c.addLine(to: q) }
+            }
+            c.closePath()
+            c.fillPath()
+            c.setFillColor(UIColor(white: 0.7, alpha: 1).cgColor)
+            c.fillEllipse(in: CGRect(x: size.width * 0.47, y: size.height * 0.29, width: size.width * 0.06, height: size.width * 0.06))
+            c.fill(CGRect(x: size.width * 0.46, y: size.height * 0.33, width: size.width * 0.08, height: size.height * 0.12))
+        }
+        guard let jpeg = image.jpegData(compressionQuality: 0.5) else { return }
+        host.send(.picture(RemotePicture(jpeg: jpeg, hips: Vec2(0.5, 0.44), wrist: Vec2(0.62, 0.38), corners: corners)))
     }
 }

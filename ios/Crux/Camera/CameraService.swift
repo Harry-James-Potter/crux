@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import CruxKit
 import Foundation
 import Observation
@@ -42,6 +43,15 @@ final class CameraService {
 
     @ObservationIgnored let session = AVCaptureSession()
     @ObservationIgnored var onBody: ((BodyPoints) -> Void)?
+    /// A small JPEG of the picture and the body in it, five times a second while `sendPictures` is on (a device follows).
+    @ObservationIgnored var onPicture: ((Data, BodyPoints) -> Void)?
+    @ObservationIgnored var sendPictures = false {
+        didSet {
+            guard sendPictures != oldValue else { return }
+            let on = sendPictures
+            frames.async { self.reader.picturesWanted = on }
+        }
+    }
     @ObservationIgnored private let queue = DispatchQueue(label: "crux.camera.session")
     @ObservationIgnored private let frames = DispatchQueue(label: "crux.camera.frames")
     @ObservationIgnored private let reader = FrameReader()
@@ -85,6 +95,12 @@ final class CameraService {
                 guard let self, self.running else { return }
                 self.latest = body
                 self.onBody?(body)
+            }
+        }
+        reader.onPicture = { [weak self] jpeg, body in
+            DispatchQueue.main.async {
+                guard let self, self.running else { return }
+                self.onPicture?(jpeg, body)
             }
         }
         queue.async {
@@ -147,9 +163,14 @@ final class CameraService {
     }
 }
 
-/// Reads each frame: Vision finds the body, and the hips and wrists go on.
+/// Reads each frame: Vision finds the body, and the hips and wrists go on; a small JPEG of it too, when wanted.
 private final class FrameReader: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     var onFrame: ((BodyPoints) -> Void)?
+    var onPicture: ((Data, BodyPoints) -> Void)?
+    /// On the frames' queue only.
+    var picturesWanted = false
+    private var lastPicture = -Double.infinity
+    private lazy var context = CIContext()
     private let request = VNDetectHumanBodyPoseRequest()
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -158,13 +179,29 @@ private final class FrameReader: NSObject, AVCaptureVideoDataOutputSampleBufferD
         guard (try? handler.perform([request])) != nil else { return }
         // The surest body when there are several (a coach watching beside the table).
         guard let body = request.results?.max(by: { $0.confidence < $1.confidence }) else {
-            onFrame?(BodyPoints(time: time))
+            let none = BodyPoints(time: time)
+            onFrame?(none)
+            picture(sampleBuffer, none)
             return
         }
         func point(_ joint: VNHumanBodyPoseObservation.JointName) -> CGPoint? {
             guard let p = try? body.recognizedPoint(joint), p.confidence > 0.3 else { return nil }
             return CGPoint(x: p.location.x, y: 1 - p.location.y)
         }
-        onFrame?(BodyPoints(time: time, hips: point(.root), rightWrist: point(.rightWrist), leftWrist: point(.leftWrist)))
+        let found = BodyPoints(time: time, hips: point(.root), rightWrist: point(.rightWrist), leftWrist: point(.leftWrist))
+        onFrame?(found)
+        picture(sampleBuffer, found)
+    }
+
+    /// About 200 × 360 pixels, five times a second.
+    private func picture(_ sampleBuffer: CMSampleBuffer, _ body: BodyPoints) {
+        guard picturesWanted, body.time - lastPicture >= 0.2, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastPicture = body.time
+        let image = CIImage(cvPixelBuffer: pixels)
+        let k = 360 / max(image.extent.height, 1)
+        let small = image.transformed(by: CGAffineTransform(scaleX: k, y: k))
+        guard let cg = context.createCGImage(small, from: small.extent),
+              let jpeg = UIImage(cgImage: cg).jpegData(compressionQuality: 0.5) else { return }
+        onPicture?(jpeg, body)
     }
 }

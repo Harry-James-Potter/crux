@@ -38,6 +38,12 @@ Two modes:
 Without the camera marked, the pods light as they always have (lights only). The **demo player** (Settings) moves on
 screen instead of you, to try Crux without pods or camera.
 
+**Following from another device.** With the phone on its tripod, Crux on your iPad (or another iPhone) can follow it:
+turn on **Settings › Let another device follow** on the phone, then on the iPad choose **Follow another device**
+(Drill › More, or Settings) and pick the phone. The iPad shows the set live, with what the phone's camera sees, and its
+Start, Pause, Resume, Stop and Again work the phone's set. The two talk directly (Wi-Fi or peer to peer, like AirDrop):
+no network needed. The phone alone works as before.
+
 **Measure my stance** (Drill › More): play a set where you stand as you would to hit; Crux learns how far beside and
 behind the ball you stand for each stroke, and judges from that.
 

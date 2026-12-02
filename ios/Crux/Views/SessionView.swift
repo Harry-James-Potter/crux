@@ -8,16 +8,25 @@ struct SessionView: View {
     @State private var ending = false
 
     var body: some View {
-        let m = model.engine.machine
+        let m = model.shownLive
+        let st = model.shownStatus
         VStack(spacing: 12) {
-            topBar(m)
+            topBar(m, st)
             header(m)
-            TableView(scene: scene(m), label: tableLabel(m))
+            TableView(scene: scene(m, st), label: tableLabel(m))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .topTrailing) {
+                    // Following another device: what its camera sees.
+                    if model.following, let picture = model.follower.picture {
+                        RemotePictureView(picture: picture)
+                            .frame(width: 88)
+                            .padding(.top, 4)
+                    }
+                }
             if m.tracking { legend }
             counts(m)
             buttons(m)
-            Text((m.isRunning || m.phase == .rest) && !model.pods.ready.isEmpty ? "Tap any pod to pause." : " ")
+            Text((m.isRunning || m.phase == .rest) && !st.ready.isEmpty ? "Tap any pod to pause." : " ")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -36,13 +45,13 @@ struct SessionView: View {
 
     // MARK: Parts
 
-    private func topBar(_ m: DrillMachine) -> some View {
+    private func topBar(_ m: LiveSet, _ st: SetStatus) -> some View {
         HStack(spacing: 8) {
-            Chip(text: model.podsText, color: model.readySpots.isEmpty ? .secondary : Theme.good)
-            if model.demoPlayer {
+            Chip(text: st.pods, color: st.ready.isEmpty ? .secondary : Theme.good)
+            if st.demo {
                 Chip(text: "Demo", color: Theme.accent)
             } else if m.tracking {
-                Chip(text: model.seesYou ? "Tracking" : "Not seen", color: model.seesYou ? Theme.good : .orange)
+                Chip(text: st.seesYou ? "Tracking" : "Not seen", color: st.seesYou ? Theme.good : .orange)
             }
             Spacer()
             Button {
@@ -60,7 +69,7 @@ struct SessionView: View {
     }
 
     @ViewBuilder
-    private func header(_ m: DrillMachine) -> some View {
+    private func header(_ m: LiveSet) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             switch m.phase {
             case let .countdown(left):
@@ -85,7 +94,7 @@ struct SessionView: View {
                     Text("Tap a pod or Resume.").foregroundStyle(.secondary)
                 }
             case .finished:
-                Text(model.measuring ? "Stance measured" : (m.hiit ? "HIIT done" : "Set done")).font(.title.bold())
+                Text(m.measuring ? "Stance measured" : (m.hiit ? "HIIT done" : "Set done")).font(.title.bold())
                 Text(summary(m)).foregroundStyle(.secondary)
             case .idle:
                 Text(" ").font(.title.bold())
@@ -96,7 +105,7 @@ struct SessionView: View {
     }
 
     /// HIIT: the round, and the work left in it.
-    private func roundLine(_ m: DrillMachine) -> some View {
+    private func roundLine(_ m: LiveSet) -> some View {
         Text("Round \(m.round) of \(m.roundsPlanned)" + (m.workLeft.map { " · \(Int($0.rounded(.up))) s left" } ?? ""))
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Theme.accent)
@@ -105,19 +114,20 @@ struct SessionView: View {
 
     /// HIIT, between two rounds: the seconds left, and the round that comes next.
     @ViewBuilder
-    private func restHeader(_ m: DrillMachine, paused: Bool) -> some View {
+    private func restHeader(_ m: LiveSet, paused: Bool) -> some View {
         Text(paused ? "Rest · paused" : "Rest").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
         Text(Words.clock(m.restLeft.rounded(.up))).font(.largeTitle.bold()).monospacedDigit()
         Text("Round \(m.round + 1) of \(m.roundsPlanned) next").foregroundStyle(.secondary)
     }
 
     @ViewBuilder
-    private func subtitle(_ m: DrillMachine, _ b: Ball) -> some View {
+    private func subtitle(_ m: LiveSet, _ b: Ball) -> some View {
         if let j = b.judgement {
-            if model.measuring {
+            if m.measuring {
                 Text(b.shot.strokeName + " · noted").foregroundStyle(.secondary)
             } else {
-                Text(j.good ? "Good" : j.misses.map(\.title).joined(separator: " · "))
+                // The result, and how far from the hitting spot you stood.
+                Text((j.good ? "Good" : j.misses.map(\.title).joined(separator: " · ")) + (j.distance.map { " · " + Words.centimetres($0) } ?? ""))
                     .foregroundStyle(j.good ? Theme.good : Theme.bad)
                     .fontWeight(.semibold)
             }
@@ -127,7 +137,7 @@ struct SessionView: View {
     }
 
     /// Which way to go, and how far.
-    private func move(_ m: DrillMachine, _ b: Ball) -> String {
+    private func move(_ m: LiveSet, _ b: Ball) -> String {
         guard let p = m.position else { return "not seen" }
         let d = b.shot.ideal - p
         if d.length <= m.settings.tolerance { return "hold it" }
@@ -156,7 +166,7 @@ struct SessionView: View {
         }
     }
 
-    private func counts(_ m: DrillMachine) -> some View {
+    private func counts(_ m: LiveSet) -> some View {
         VStack(spacing: 12) {
             HStack(alignment: .top) {
                 count(m.tracking ? "\(m.stats.reps)" : "\(m.balls)", m.tracking ? "Reps" : "Balls")
@@ -223,22 +233,22 @@ struct SessionView: View {
     }
 
     @ViewBuilder
-    private func buttons(_ m: DrillMachine) -> some View {
+    private func buttons(_ m: LiveSet) -> some View {
         switch m.phase {
         case .running, .rest:
             HStack(spacing: 10) {
-                Button("Pause") { model.engine.pause() }.buttonStyle(ProminentButtonStyle())
+                Button("Pause") { model.pauseSet() }.buttonStyle(ProminentButtonStyle())
                 Button("Stop") { ending = true }.buttonStyle(GlassButtonStyle())
             }
         case .paused:
             HStack(spacing: 10) {
-                Button("Resume") { model.engine.resume() }.buttonStyle(ProminentButtonStyle())
+                Button("Resume") { model.resumeSet() }.buttonStyle(ProminentButtonStyle())
                 Button("Stop") { ending = true }.buttonStyle(GlassButtonStyle())
             }
         case .countdown:
             Button("Stop") { model.endSet() }.buttonStyle(GlassButtonStyle())
         case .finished, .idle:
-            if model.measuring {
+            if m.measuring {
                 HStack(spacing: 10) {
                     Button("Use this stance") {
                         model.useMeasuredStance()
@@ -258,22 +268,22 @@ struct SessionView: View {
 
     // MARK: Words and drawing
 
-    private func scene(_ m: DrillMachine) -> TableScene {
-        let ready = model.readySpots
+    private func scene(_ m: LiveSet, _ st: SetStatus) -> TableScene {
+        let ready = st.ready
         let all = Set(m.settings.layout.slots.map(\.id))
         return TableScene(layout: m.settings.layout, lights: m.lights, shot: m.isRunning ? m.ball?.shot : nil,
                           you: m.tracking ? m.position : nil, missing: ready.isEmpty ? [] : all.subtracting(ready))
     }
 
-    private func tableLabel(_ m: DrillMachine) -> String {
+    private func tableLabel(_ m: LiveSet) -> String {
         if m.phase == .rest { return m.lights.values.contains(.cue) ? "Rest, every pod flashes white" : "Rest, the pods are off" }
         guard let b = m.ball, m.isRunning else { return "The table from above" }
         return "Ball from \(b.from?.name.lowercased() ?? "the middle") to \(b.target.name.lowercased()): \(b.shot.place.lowercased())"
     }
 
-    private func summary(_ m: DrillMachine) -> String {
-        if model.measuring {
-            let s = model.measuredStances
+    private func summary(_ m: LiveSet) -> String {
+        if m.measuring {
+            let s = m.measured ?? model.settings.stances
             return "Forehand \(Words.centimetres(s.forehand.lateral)) beside, \(Words.centimetres(s.forehand.depth)) behind. "
                 + "Backhand \(Words.centimetres(s.backhand.lateral)) beside, \(Words.centimetres(s.backhand.depth)) behind."
         }

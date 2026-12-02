@@ -14,7 +14,7 @@ public struct Pose: Equatable, Sendable {
 }
 
 /// The ball in play.
-public struct Ball: Equatable, Sendable {
+public struct Ball: Equatable, Codable, Sendable {
     public let number: Int
     /// When it started, on the session's clock.
     public let start: Double
@@ -62,7 +62,7 @@ public enum DrillEvent: Equatable, Sendable {
 /// In HIIT, the balls come in rounds, as many as fit in the work time, with a rest between rounds: the pods go dark, then
 /// all flash white in the rest's last three seconds.
 public struct DrillMachine: Sendable {
-    public enum Phase: Equatable, Sendable {
+    public enum Phase: Equatable, Codable, Sendable {
         case idle
         /// Seconds left before the first ball.
         case countdown(Double)

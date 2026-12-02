@@ -28,6 +28,12 @@
 	<false/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Crux connects to your BlazePods over Bluetooth to light them for the drill and hear their taps.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_crux._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Crux finds your other iPhone or iPad nearby, so one can follow and control the set the other runs.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Crux watches where you stand during the drill, to move the tracker light and judge each ball. Nothing is recorded or sent.</string>
 	<key>UIApplicationSceneManifest</key>

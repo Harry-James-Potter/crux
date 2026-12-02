@@ -118,6 +118,48 @@ final class CruxUITests: XCTestCase {
         }
     }
 
+    /// Following a set: the app follows its own, through the wire format as the network would carry it.
+    func testFollowing() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITesting", "-Following"]
+        app.launch()
+        let start = app.buttons["start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        XCTAssertTrue(labelled(app, "Following iPhone").waitForExistence(timeout: 15))
+        keep(app, "follow-1-drill")
+        start.tap()
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 20))
+        XCTAssertTrue(labelled(app, "What the camera sees").waitForExistence(timeout: 15))
+        sleep(4)
+        keep(app, "follow-2-set")
+        pause.tap()
+        let resume = app.buttons["Resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 15))
+        keep(app, "follow-3-paused")
+        resume.tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 15))
+        let end = app.buttons["End set"].firstMatch
+        if end.waitForExistence(timeout: 5) {
+            end.tap()
+            let confirm = app.alerts.firstMatch.buttons["End set"]
+            if confirm.waitForExistence(timeout: 5) { confirm.tap() }
+        }
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 20))
+        done.tap()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let following = app.buttons["Following iPhone"].firstMatch
+        for _ in 0 ..< 4 where !following.exists { app.swipeUp() }
+        if following.waitForExistence(timeout: 10) {
+            following.tap()
+            sleep(2)
+            keep(app, "follow-4-sheet")
+        }
+    }
+
     func testDarkSet() {
         let app = XCUIApplication()
         app.launchArguments = ["-UITesting", "-Dark"]

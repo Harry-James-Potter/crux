@@ -51,6 +51,24 @@ public struct DrillSettings: Equatable, Codable, Sendable {
     public static let roundCounts = [4, 6, 8, 10, 12]
     public static let playerHeights: [Double] = Array(stride(from: 140.0, through: 210.0, by: 5.0))
 
+    /// The drill's choices from another device's settings (the one following a set, or the one running it): the layout,
+    /// mode, timing and judging. Your stances, height, swing speed and sounds stay this device's.
+    public func withDrill(from other: DrillSettings) -> DrillSettings {
+        var s = self
+        s.layout = other.layout
+        s.mode = other.mode
+        s.interval = other.interval
+        s.rightHanded = other.rightHanded
+        s.pivot = other.pivot
+        s.tolerance = other.tolerance
+        s.judgeAt = other.judgeAt
+        s.ballsPerSet = other.ballsPerSet
+        s.work = other.work
+        s.rest = other.rest
+        s.rounds = other.rounds
+        return s
+    }
+
     /// Your hips above the table top (cm), in the ready position: about half your height off the floor, a little lower with
     /// the knees bent. The camera sees your hips, and needs their height to tell how far back you are.
     public var hipsAboveTable: Double { playerHeight * 0.52 - 10 - Table.height }

@@ -40,7 +40,7 @@ public struct Stances: Equatable, Codable, Sendable {
 }
 
 /// One ball: where it comes from, where it bounces on your half (the lit pod), where you meet it and where to stand.
-public struct Shot: Equatable, Sendable {
+public struct Shot: Equatable, Codable, Sendable {
     /// The ball travels this far past the bounce before you meet it…
     public static let afterBounce = 70.0
     /// …and you meet it at least this far behind the end line.

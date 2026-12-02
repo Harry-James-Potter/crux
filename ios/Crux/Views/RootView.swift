@@ -23,6 +23,7 @@ struct RootView: View {
             switch sheet {
             case .pods: PodsSheet()
             case .camera: CameraSheet()
+            case .follow: FollowSheet()
             }
         }
         .fullScreenCover(isPresented: $model.sessionOpen) {
@@ -52,7 +53,7 @@ struct DrillView: View {
     var body: some View {
         @Bindable var model = model
         let layout = model.settings.layout
-        let ready = model.readySpots
+        let ready = model.shownStatus.ready
         VStack(spacing: 12) {
             Picker("Layout", selection: $model.settings.layout) {
                 ForEach(TableLayout.allCases) { l in
@@ -103,23 +104,38 @@ struct DrillView: View {
         .background(Theme.floor.ignoresSafeArea())
         .navigationTitle("Drill")
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { model.sheet = .pods } label: {
-                    StatusLabel(text: model.podsText, color: podsColor)
+            if model.following {
+                // The set runs on the other device, with its pods and camera.
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { model.sheet = .follow } label: {
+                        StatusLabel(text: "Following \(model.follower.device)", color: Theme.good)
+                    }
+                    .accessibilityLabel("Following \(model.follower.device). Open Follow.")
                 }
-                .accessibilityLabel("\(model.readySpots.count) pods ready. Open Pods.")
-            }
-            ToolbarItem(placement: .topBarLeading) {
-                Button { model.sheet = .camera } label: {
-                    StatusLabel(text: "Camera", color: model.tableMarked ? Theme.good : .secondary)
+            } else {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { model.sheet = .pods } label: {
+                        StatusLabel(text: model.podsText, color: podsColor)
+                    }
+                    .accessibilityLabel("\(model.readySpots.count) pods ready. Open Pods.")
                 }
-                .accessibilityLabel(model.tableMarked ? "Camera ready. Open Camera." : "Camera not set up. Open Camera.")
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { model.sheet = .camera } label: {
+                        StatusLabel(text: "Camera", color: model.tableMarked ? Theme.good : .secondary)
+                    }
+                    .accessibilityLabel(model.tableMarked ? "Camera ready. Open Camera." : "Camera not set up. Open Camera.")
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Place pods", systemImage: "circle.grid.3x3") { model.sheet = .pods }
-                    Button("Mark the table", systemImage: "camera.viewfinder") { model.sheet = .camera }
+                    if !model.following {
+                        Button("Place pods", systemImage: "circle.grid.3x3") { model.sheet = .pods }
+                        Button("Mark the table", systemImage: "camera.viewfinder") { model.sheet = .camera }
+                    }
                     Button("Measure my stance", systemImage: "figure.stand") { model.startSet(measuring: true) }
+                    Button(model.following ? "Following" : "Follow another device", systemImage: "ipad.and.iphone") {
+                        model.sheet = .follow
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -192,6 +208,11 @@ struct DrillView: View {
 
     private var hint: String {
         let st = model.settings
+        if model.following {
+            let s = model.shownStatus
+            return "The set runs on the \(model.follower.device): \(s.pods.lowercased()), "
+                + (s.demo ? "demo player." : s.tableMarked ? "camera ready." : "lights only.")
+        }
         if st.mode == .hiit {
             return "\(st.rounds) rounds of \(st.ballsPerRound) balls with \(Int(st.rest)) s rest: \(Words.clock(st.hiitLength)) in all."
         }
