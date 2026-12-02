@@ -11,7 +11,8 @@ public enum Zone: String, Codable, Sendable {
     case wideBackhand, backhand, elbow, forehand, wideForehand
 }
 
-/// Where you stand to play a stroke: beside the ball and behind it, from the point where you meet it.
+/// Where you stand to play a stroke: beside the ball and behind it, from the point where you meet it, along the ball's
+/// path (not across the table): on a diagonal ball you stand behind its line, so you meet it in front of you.
 public struct Stance: Equatable, Codable, Sendable {
     public var lateral: Double
     public var depth: Double
@@ -91,7 +92,8 @@ public struct Shot: Equatable, Codable, Sendable {
         self.stroke = stroke
         self.pivot = pivot
         self.side = side
-        ideal = Vec2(contact.x + side * stance.lateral, contact.y + stance.depth)
+        // Beside: square to the ball's path; behind: along it.
+        ideal = Vec2(contact.x + side * stance.lateral * u.y + stance.depth * u.x, contact.y - side * stance.lateral * u.x + stance.depth * u.y)
         place = Shot.name(of: bounce, zone: zone, rightHanded: rightHanded)
     }
 
@@ -124,6 +126,7 @@ public struct Shot: Equatable, Codable, Sendable {
 
     /// Where you stand now, as the stance it would be for this ball.
     public func stance(of position: Vec2) -> Stance {
-        Stance(lateral: (position.x - contact.x) * side, depth: position.y - contact.y)
+        let dx = position.x - contact.x, dy = position.y - contact.y
+        return Stance(lateral: (dx * direction.y - dy * direction.x) * side, depth: dx * direction.x + dy * direction.y)
     }
 }

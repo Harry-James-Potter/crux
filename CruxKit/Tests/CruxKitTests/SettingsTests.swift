@@ -81,11 +81,16 @@ final class SettingsTests: XCTestCase {
         let shot = try XCTUnwrap(Shot(from: Vec2(64, 4.5), to: Vec2(148, 205), onSideLine: true, rightHanded: true, pivot: true,
                                       stances: .standard))
         var c = StanceCalibrator()
+        // Where you stood, as a stance: beside the ball and behind it, along its path.
+        func at(_ lat: Double, _ dep: Double) -> Vec2 {
+            let u = shot.direction
+            return Vec2(shot.contact.x + shot.side * lat * u.y + dep * u.x, shot.contact.y - shot.side * lat * u.x + dep * u.y)
+        }
         for (lat, dep) in [(40.0, 20.0), (50, 10), (44, 18), (60, 25), (42, 16)] {
-            c.add(position: Vec2(shot.contact.x - lat, shot.contact.y + dep), shot: shot)
+            c.add(position: at(lat, dep), shot: shot)
         }
         // Not a stance: on the other side of the ball.
-        c.add(position: Vec2(shot.contact.x + 40, shot.contact.y + 10), shot: shot)
+        c.add(position: at(-40, 10), shot: shot)
         XCTAssertEqual(c.count(.forehand), 5)
         XCTAssertEqual(c.count(.backhand), 0)
         let r = c.result(base: .standard)

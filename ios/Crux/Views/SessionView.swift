@@ -13,6 +13,7 @@ struct SessionView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 76
     @ScaledMetric(relativeTo: .largeTitle) private var placeSize: CGFloat = 40
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 50
+    @ScaledMetric(relativeTo: .largeTitle) private var scoreSize: CGFloat = 46
 
     var body: some View {
         let m = model.shownLive
@@ -210,18 +211,43 @@ struct SessionView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // The ball's points, once it's judged.
-            if m.isRunning, let s = m.ballScore {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(Words.points(s.total))
-                        .font(titleFont(large))
-                        .monospacedDigit()
-                        .foregroundStyle(m.ball?.judgement?.good == true ? Theme.good : Theme.bad)
-                    Text("points").font(large ? Font.title3 : Font.footnote).foregroundStyle(.secondary)
+            if large {
+                // The iPad: the ball's points, once it's judged (the score is in the panel beside the table).
+                if m.isRunning, let s = m.ballScore {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(Words.points(s.total))
+                            .font(titleFont(large))
+                            .monospacedDigit()
+                            .foregroundStyle(m.ball?.judgement?.good == true ? Theme.good : Theme.bad)
+                        Text("points").font(.title3).foregroundStyle(.secondary)
+                    }
                 }
+            } else if standing(m) {
+                // The iPhone: the score, big, with your best to beat.
+                let v = versusBest(m)
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(m.stats.score.map(Words.points) ?? "–")
+                        .font(.system(size: scoreSize, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(m.stats.score == nil ? Color.secondary : Color.primary)
+                        .lineLimit(1)
+                    Text(v.map { $0.newBest ? "New best" : "Score · best \(Words.points($0.best))" } ?? "Score")
+                        .font(.footnote.weight(v?.ahead == true ? .semibold : .regular))
+                        .foregroundStyle(v?.ahead == true ? Theme.good : Color.secondary)
+                        .lineLimit(1)
+                }
+                .fixedSize()
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Your best score before this set, whether this one is ahead of it (from 10 balls), and a new best once it ends
+    /// ahead. Nil without a best.
+    private func versusBest(_ m: LiveSet) -> (best: Double, ahead: Bool, newBest: Bool)? {
+        guard let best = m.best else { return nil }
+        let ahead = m.stats.scored >= 10 && (m.stats.score ?? 0) > best
+        return (best, ahead, ahead && m.phase == .finished)
     }
 
     /// HIIT: the round, and the work left in it.
@@ -294,7 +320,10 @@ struct SessionView: View {
         VStack(spacing: 12) {
             HStack(alignment: .top) {
                 if standing(m) {
-                    count(m.stats.score.map(Words.points) ?? "–", "Score")
+                    // The score is at the top; here, the last ball's points.
+                    let last = m.recentBalls?.last
+                    count(last.map { Words.points($0.score.total) } ?? "–", "Last ball",
+                          color: last.map { $0.misses.isEmpty ? Theme.good : Theme.bad } ?? .primary)
                     count(m.stats.goodRate.map { Words.percent($0) } ?? "–", "Good", color: Theme.good)
                     count("\(m.stats.reps)", "Reps")
                 } else if m.tracking {
@@ -402,7 +431,15 @@ struct SessionView: View {
                     Text(m.stats.score.map(Words.points) ?? "–")
                         .font(.system(size: heroSize, weight: .semibold))
                         .foregroundStyle(m.stats.score == nil ? Color.secondary : Color.primary)
-                    Text("Score").font(.title3).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Score").font(.title3).foregroundStyle(.secondary)
+                        // Your best to beat.
+                        if let v = versusBest(m) {
+                            Text(v.newBest ? "New best" : "Best \(Words.points(v.best))")
+                                .font(.title3.weight(v.ahead ? .semibold : .regular))
+                                .foregroundStyle(v.ahead ? Theme.good : Color.secondary)
+                        }
+                    }
                 } else if m.tracking {
                     Text("\(m.stats.reps)").font(.system(size: heroSize, weight: .semibold))
                     Text("Reps").font(.title3).foregroundStyle(.secondary)

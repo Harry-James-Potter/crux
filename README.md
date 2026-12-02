@@ -66,8 +66,12 @@ turn on **Settings › Let another device follow** on the phone, then on the iPa
 Start, Pause, Resume, Stop and Again work the phone's set. The two talk directly (Wi-Fi or peer to peer, like AirDrop):
 no network needed. The phone alone works as before.
 
-**Measure my stance** (Drill › More): play a set where you stand as you would to hit; Crux learns how far beside and
-behind the ball you stand for each stroke, and judges from that.
+Where to stand for each ball is beside it and behind it along its path (not just across the table), so even a diagonal
+ball comes in front of you. **Measure my stance** (Drill › More): play a set where you stand as you would to hit; Crux
+learns how far beside and behind the ball you stand for each stroke, and judges from that.
+
+During a set, the score is at the top of the iPhone's set screen with your best before this set beside it: the score to
+beat (from sets of 10 balls or more), green once you're ahead, "New best" when the set ends ahead.
 
 ## Building
 

@@ -29,6 +29,8 @@ public struct LiveSet: Equatable, Codable, Sendable {
     public var recentBalls: [BallRecord]?
     /// The points of the ball in play, once it's judged.
     public var ballScore: BallScore?
+    /// Your best set's score before this one: the score to beat (the app sets it; nil without one).
+    public var best: Double?
 
     public init(_ m: DrillMachine, base: Stances = .standard) {
         phase = m.phase

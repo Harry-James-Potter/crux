@@ -51,7 +51,8 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - `[testflight]` in a commit message sends that commit to TestFlight once CI passes (release.yml). The repository is
   public and so are the workflow's logs: keep names, the team ID and anything from the build out of them.
 - The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias
-  8 cm and hold 6 cm, tolerance 10 cm); keep `ShotTests`' reference values when changing it.
+  8 cm and hold 6 cm, tolerance 10 cm). Where to stand is beside the ball and behind it along the ball's path, so a
+  diagonal ball comes in front of you. Change core.js and `Shot` together, with the reference values in `TableTests`.
 - Swift 5 language mode, minimal concurrency checking, iOS 17. Classes aren't `@MainActor`: Core Bluetooth runs on the
   main queue and camera results are passed to the main queue.
 

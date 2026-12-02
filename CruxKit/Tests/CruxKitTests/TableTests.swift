@@ -79,7 +79,7 @@ final class ShotTests: XCTestCase {
         XCTAssertEqual(place(148, 205, side: true, right: false), "Wide backhand")
     }
 
-    /// Reference values from the drill's prototype (the same formulas in Python).
+    /// Reference values from the drill's prototype (core.js): you stand beside the ball and behind it along its path.
     func testWideForehand() throws {
         let s = try XCTUnwrap(Shot(from: Vec2(64, 4.5), to: Vec2(148, 205), onSideLine: true, rightHanded: true, pivot: true,
                                    stances: .standard))
@@ -89,8 +89,8 @@ final class ShotTests: XCTestCase {
         XCTAssertEqual(s.side, -1)
         XCTAssertEqual(s.contact.x, 181.09725685785537, accuracy: 1e-9)
         XCTAssertEqual(s.contact.y, 284, accuracy: 1e-9)
-        XCTAssertEqual(s.ideal.x, 136.09725685785537, accuracy: 1e-9)
-        XCTAssertEqual(s.ideal.y, 299, accuracy: 1e-9)
+        XCTAssertEqual(s.ideal.x, 145.3887257591332, accuracy: 1e-9)
+        XCTAssertEqual(s.ideal.y, 315.2234015887377, accuracy: 1e-9)
         XCTAssertEqual(s.direction.x, 0.38641115778327384, accuracy: 1e-12)
         XCTAssertEqual(s.place, "Wide forehand")
         XCTAssertEqual(s.strokeName, "Forehand")
@@ -106,15 +106,31 @@ final class ShotTests: XCTestCase {
         XCTAssertTrue(pivot.pivot)
         XCTAssertEqual(pivot.strokeName, "Pivot forehand")
         XCTAssertEqual(pivot.contact.y, 338.2241212887621, accuracy: 1e-9)
-        XCTAssertEqual(pivot.ideal.x, -45.60395253627733, accuracy: 1e-9)
-        XCTAssertEqual(pivot.ideal.y, 353.2241212887621, accuracy: 1e-9)
+        XCTAssertEqual(pivot.ideal.x, -47.63459176539808, accuracy: 1e-9)
+        XCTAssertEqual(pivot.ideal.y, 344.3981777916042, accuracy: 1e-9)
 
         let backhand = try XCTUnwrap(Shot(from: Vec2(64, 4.5), to: Vec2(12.7, 269.5), onSideLine: false, rightHanded: true,
                                           pivot: false, stances: .standard))
         XCTAssertEqual(backhand.stroke, .backhand)
         XCTAssertEqual(backhand.side, 1)
-        XCTAssertEqual(backhand.ideal.x, 17.396047463722667, accuracy: 1e-9)
-        XCTAssertEqual(backhand.ideal.y, 368.2241212887621, accuracy: 1e-9)
+        XCTAssertEqual(backhand.ideal.x, 11.366270422428354, accuracy: 1e-9)
+        XCTAssertEqual(backhand.ideal.y, 371.0983324932742, accuracy: 1e-9)
+        // Behind the ball's line: the ball comes at you, in front, 18 cm to your backhand side.
+        let st = backhand.stance(of: backhand.ideal)
+        XCTAssertEqual(st.lateral, 18, accuracy: 1e-9)
+        XCTAssertEqual(st.depth, 30, accuracy: 1e-9)
+    }
+
+    /// A diagonal ball to the wide backhand: the place to stand is behind its line, not beside it.
+    func testADiagonalBallComesInFrontOfYou() throws {
+        let s = try XCTUnwrap(Shot(from: Vec2(140, 4.5), to: Vec2(4.5, 205), onSideLine: true, rightHanded: true, pivot: true,
+                                   stances: .standard))
+        XCTAssertEqual(s.stroke, .backhand)
+        let toYou = s.ideal - s.contact
+        // Along the ball's path, 30 cm; square to it, 18 cm (to the right of its line, for a right-hander's backhand).
+        XCTAssertEqual(toYou.x * s.direction.x + toYou.y * s.direction.y, 30, accuracy: 1e-9)
+        XCTAssertEqual(toYou.x * s.direction.y - toYou.y * s.direction.x, 18, accuracy: 1e-9)
+        XCTAssertEqual(toYou.length, (18.0 * 18 + 30 * 30).squareRoot(), accuracy: 1e-9)
     }
 
     func testLeftHandedFromTheMiddle() throws {
@@ -122,8 +138,8 @@ final class ShotTests: XCTestCase {
                                    pivot: true, stances: .standard))
         XCTAssertEqual(s.zone, .elbow)
         XCTAssertEqual(s.side, 1)
-        XCTAssertEqual(s.ideal.x, 104.38877551020408, accuracy: 1e-9)
-        XCTAssertEqual(s.ideal.y, 299, accuracy: 1e-9)
+        XCTAssertEqual(s.ideal.x, 103.54840611330248, accuracy: 1e-9)
+        XCTAssertEqual(s.ideal.y, 301.3184013407098, accuracy: 1e-9)
     }
 
     func testABallMustComeTowardYou() {

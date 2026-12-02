@@ -282,6 +282,7 @@ final class AppModel {
             cameraForSession = true
         }
         self.measuring = measuring
+        bestBefore = bestScore
         engine.begin(settings: settings, tracking: tracking, available: availableSpots, demo: demoPlayer, measuring: measuring)
         sessionOpen = true
     }
@@ -440,7 +441,21 @@ extension AppModel {
     /// What the set screen shows: this device's set, or the one it follows.
     var shownLive: LiveSet {
         if following, let s = follower.state { return s.live }
-        return LiveSet(engine.machine, base: settings.stances)
+        return localLive
+    }
+
+    /// This device's set, with your best score to beat.
+    private var localLive: LiveSet {
+        var live = LiveSet(engine.machine, base: settings.stances)
+        live.best = bestBefore
+        return live
+    }
+
+    /// Your best score before the set on show: the best of the sets with 10 balls scored or more.
+    private var bestBefore: Double?
+
+    var bestScore: Double? {
+        sessions.filter { $0.tracked && $0.stats.scored >= 10 }.compactMap(\.stats.score).max()
     }
 
     var shownStatus: SetStatus {
@@ -488,7 +503,7 @@ extension AppModel {
         let awake = !host.followers.isEmpty || sessionOpen
         if !testing, UIApplication.shared.isIdleTimerDisabled != awake { UIApplication.shared.isIdleTimerDisabled = awake }
         guard !host.followers.isEmpty else { return }
-        host.send(.state(RemoteState(sessionOpen: sessionOpen, live: LiveSet(engine.machine, base: settings.stances), pods: podsText,
+        host.send(.state(RemoteState(sessionOpen: sessionOpen, live: localLive, pods: podsText,
                                      ready: readySpots, demo: demoPlayer, seesYou: seesYou, tableMarked: tableMarked,
                                      settings: settings)))
         if testing, host.wantsPictures { sendTestPicture() }
