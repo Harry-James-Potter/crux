@@ -386,7 +386,7 @@ public struct DrillMachine: Sendable {
                 l[b.target.id] = (j.good || measuring) ? .good : .miss
             } else if tracking {
                 if b.tracker == b.target.id {
-                    l[b.target.id] = b.locked ? .locked : .almost
+                    l[b.target.id] = b.locked ? .locked : .tracker
                 } else {
                     l[b.target.id] = .target
                     if let tr = b.tracker { l[tr] = .tracker }

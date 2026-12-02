@@ -37,6 +37,8 @@ final class CameraService {
     private(set) var latest: BodyPoints?
     /// The picture's size, upright.
     private(set) var pictureSize = CGSize(width: 720, height: 1280)
+    /// The lens's angle across the picture's longer side, in degrees.
+    private(set) var fieldOfView: Double?
 
     @ObservationIgnored let session = AVCaptureSession()
     @ObservationIgnored var onBody: ((BodyPoints) -> Void)?
@@ -119,7 +121,12 @@ final class CameraService {
         CameraService.choose60(device)
         let d = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
         let size = CGSize(width: CGFloat(min(d.width, d.height)), height: CGFloat(max(d.width, d.height)))
-        DispatchQueue.main.async { self.pictureSize = size }
+        // The format's horizontal angle: across the sensor's longer side, which is the upright picture's height.
+        let fov = Double(device.activeFormat.videoFieldOfView)
+        DispatchQueue.main.async {
+            self.pictureSize = size
+            self.fieldOfView = fov > 1 ? fov : nil
+        }
         configured = true
     }
 

@@ -6,6 +6,8 @@ public enum Table {
     public static let width = 152.5
     public static let length = 274.0
     public static let net = 137.0
+    /// The table top's height above the floor.
+    public static let height = 76.0
 
     /// The four corners, in the order they are tapped on the camera picture.
     public static let corners: [Vec2] = [Vec2(0, length), Vec2(width, length), Vec2(width, 0), Vec2(0, 0)]

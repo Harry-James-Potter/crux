@@ -137,8 +137,7 @@ struct SessionView: View {
 
     private var legend: some View {
         HStack(spacing: 16) {
-            legendItem("From", Theme.color(.from))
-            legendItem("Target", Theme.color(.target))
+            legendItem("Ball", Theme.color(.target))
             legendItem("You", Theme.color(.tracker))
             HStack(spacing: 6) {
                 Circle().strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [2, 2])).frame(width: 10, height: 10)
@@ -152,7 +151,7 @@ struct SessionView: View {
 
     private func legendItem(_ text: String, _ color: Color) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 10, height: 10)
+            Circle().fill(color).overlay(Circle().strokeBorder(Theme.youRing, lineWidth: 1)).frame(width: 10, height: 10)
             Text(text)
         }
     }

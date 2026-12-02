@@ -130,3 +130,116 @@ public struct Homography: Equatable, Codable, Sendable {
         return sign
     }
 }
+
+/// A point or a direction in space, in centimetres.
+public struct Vec3: Equatable, Sendable {
+    public var x, y, z: Double
+
+    public init(_ x: Double, _ y: Double, _ z: Double) {
+        self.x = x
+        self.y = y
+        self.z = z
+    }
+
+    public static func + (a: Vec3, b: Vec3) -> Vec3 { Vec3(a.x + b.x, a.y + b.y, a.z + b.z) }
+    public static func - (a: Vec3, b: Vec3) -> Vec3 { Vec3(a.x - b.x, a.y - b.y, a.z - b.z) }
+    public static func * (a: Vec3, k: Double) -> Vec3 { Vec3(a.x * k, a.y * k, a.z * k) }
+    public func dot(_ b: Vec3) -> Double { x * b.x + y * b.y + z * b.z }
+    public func cross(_ b: Vec3) -> Vec3 { Vec3(y * b.z - z * b.y, z * b.x - x * b.z, x * b.y - y * b.x) }
+    public var length: Double { dot(self).squareRoot() }
+    public var unit: Vec3 { self * (1 / length) }
+}
+
+/// The camera, worked out from where the table's four corners are in its picture: where it stands, where it looks, and
+/// its lens. The homography places a point of the picture on the table top only; this places it at any height, which
+/// matters for your hips: seen from a camera a few metres away, each centimetre above the table top moves the spot several
+/// centimetres further back.
+///
+/// Picture points are normalised (0…1, top left 0,0); table points are in centimetres (Table.corners), with heights
+/// measured up from the table top.
+public struct TableCamera: Equatable, Sendable {
+    /// The picture's width over its height.
+    public let aspect: Double
+    /// The focal length, in picture heights.
+    public let focal: Double
+    /// The table's axes (x, y, and z = x × y) and its corner (0, 0), in the camera's frame (x right, y down, z ahead).
+    let r1, r2, r3, t: Vec3
+    /// The camera's centre, in table coordinates.
+    public let centre: Vec3
+    /// The sign of the table's z on the camera's side: heights are `up` × z.
+    let up: Double
+
+    /// `corners`: the table's corners in the picture, in the order of `Table.corners`. `aspect`: the picture's width over
+    /// its height. `fieldOfView`: the lens's angle across the picture's longer side, in degrees; without it, the lens is
+    /// worked out from the corners too (less surely). Nil when the corners can't be a table seen by a camera.
+    public init?(corners: [Vec2], aspect: Double, fieldOfView: Double? = nil) {
+        guard corners.count == 4, aspect > 0 else { return nil }
+        // Centred, in picture heights.
+        let q = corners.map { Vec2(($0.x - 0.5) * aspect, $0.y - 0.5) }
+        guard let g = Homography(from: Table.corners, to: q) else { return nil }
+        let m = g.m
+        let f: Double
+        if let fov = fieldOfView, fov > 1, fov < 179 {
+            f = max(aspect, 1) / 2 / tan(fov * .pi / 360)
+        } else if let estimate = TableCamera.focalLength(m) {
+            f = estimate
+        } else {
+            return nil
+        }
+        // The homography is the lens times [r1 r2 t], up to a scale.
+        let c1 = Vec3(m[0] / f, m[3] / f, m[6]), c2 = Vec3(m[1] / f, m[4] / f, m[7]), c3 = Vec3(m[2] / f, m[5] / f, m[8])
+        guard c1.length > 0, c2.length > 0 else { return nil }
+        var k = 2 / (c1.length + c2.length)
+        if c3.z * k < 0 { k = -k }  // the table is in front of the camera
+        let a1 = (c1 * k).unit
+        let b2 = c2 * k
+        let a2 = (b2 - a1 * a1.dot(b2)).unit
+        let a3 = a1.cross(a2)
+        let tt = c3 * k
+        let c = Vec3(-a1.dot(tt), -a2.dot(tt), -a3.dot(tt))
+        guard [a1.x, a2.x, a3.x, c.x, c.y, c.z].allSatisfy({ $0.isFinite }), abs(c.z) > 1 else { return nil }
+        self.aspect = aspect
+        focal = f
+        r1 = a1
+        r2 = a2
+        r3 = a3
+        t = tt
+        centre = c
+        up = c.z > 0 ? 1 : -1
+    }
+
+    /// The camera's height above the table top.
+    public var height: Double { up * centre.z }
+
+    /// Where the point `p` of the picture is on the table, for something `height` centimetres above the table top; nil
+    /// when the camera can't see that height there (the line of sight never comes down to it).
+    public func locate(_ p: Vec2, height h: Double) -> Vec2? {
+        let d = Vec3((p.x - 0.5) * aspect / focal, (p.y - 0.5) / focal, 1)
+        let w = Vec3(r1.dot(d), r2.dot(d), r3.dot(d))
+        guard abs(w.z) > 1e-12 else { return nil }
+        let s = (up * h - centre.z) / w.z
+        guard s > 0 else { return nil }
+        return Vec2(centre.x + w.x * s, centre.y + w.y * s)
+    }
+
+    /// Where the point `q` (table coordinates, `height` above the table top) is in the picture; nil behind the camera.
+    public func project(_ q: Vec2, height h: Double) -> Vec2? {
+        let p = r1 * q.x + r2 * q.y + r3 * (up * h) + t
+        guard p.z > 1e-9 else { return nil }
+        return Vec2(p.x / p.z * focal / aspect + 0.5, p.y / p.z * focal + 0.5)
+    }
+
+    /// The focal length (in the units of the homography's picture side) that makes the table's two axes square and
+    /// equally long, as a table's are: two equations for one unknown, solved together. Nil when the view can't tell
+    /// (seen straight from above, with no perspective at all).
+    static func focalLength(_ m: [Double]) -> Double? {
+        // With ω = diag(1/f², 1/f², 1): g1ᵀωg2 = 0 and g1ᵀωg1 = g2ᵀωg2, each linear in w = 1/f².
+        let a1 = m[0] * m[1] + m[3] * m[4], b1 = m[6] * m[7]
+        let a2 = m[0] * m[0] + m[3] * m[3] - m[1] * m[1] - m[4] * m[4], b2 = m[6] * m[6] - m[7] * m[7]
+        let den = a1 * a1 + a2 * a2
+        guard den > 0 else { return nil }
+        let w = -(a1 * b1 + a2 * b2) / den
+        guard w > 0, w.isFinite else { return nil }
+        return 1 / w.squareRoot()
+    }
+}

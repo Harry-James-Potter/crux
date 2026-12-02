@@ -38,6 +38,8 @@ final class AppModel {
     let tones = Tones()
 
     @ObservationIgnored private var homography: Homography? = nil
+    /// The camera worked out from the corners, with the picture's shape and the lens it was made for.
+    @ObservationIgnored private var tableCamera: (aspect: Double, fov: Double?, camera: TableCamera?)?
     @ObservationIgnored private var cameraForSession = false
     @ObservationIgnored private let defaults = UserDefaults.standard
     /// UI tests: nothing saved or loaded, no Bluetooth or camera, the demo player on.
@@ -179,6 +181,7 @@ final class AppModel {
         guard let h = m.homography else { return false }
         marks = m
         homography = h
+        tableCamera = nil
         save(m, AppModel.marksKey)
         return true
     }
@@ -307,10 +310,30 @@ final class AppModel {
 
     private func saw(_ body: BodyPoints) {
         guard let h = homography else { return }
-        let hips = body.hips.flatMap { h.apply(Vec2($0.x, $0.y)) }
-        let wrist = body.wrist(rightHanded: settings.rightHanded).flatMap { h.apply(Vec2($0.x, $0.y)) }
+        // Your hips at their height, from yours; the wrist at the same height, so a swing is measured against the hips.
+        let above = settings.hipsAboveTable
+        let place: (CGPoint) -> Vec2?
+        if let view = viewOfTable() {
+            place = { view.locate(Vec2($0.x, $0.y), height: above) }
+        } else {
+            place = { h.apply(Vec2($0.x, $0.y)) }
+        }
+        let hips = body.hips.flatMap(place)
+        let wrist = body.wrist(rightHanded: settings.rightHanded).flatMap(place)
         if hips != nil { lastSeen = body.time }
         engine.see(Pose(time: body.time, hips: hips, wrist: wrist))
+    }
+
+    /// The camera, worked out from the corners and the lens; remade when the picture or the lens changes.
+    private func viewOfTable() -> TableCamera? {
+        let size = camera.pictureSize
+        guard size.width > 0, size.height > 0 else { return nil }
+        let aspect = Double(size.width / size.height)
+        let fov = camera.fieldOfView
+        if let c = tableCamera, c.aspect == aspect, c.fov == fov { return c.camera }
+        let made = TableCamera(corners: marks.corners, aspect: aspect, fieldOfView: fov)
+        tableCamera = (aspect, fov, made)
+        return made
     }
 
     private func show(_ lights: [String: Light]) {

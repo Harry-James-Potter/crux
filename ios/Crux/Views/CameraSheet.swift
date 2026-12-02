@@ -101,14 +101,19 @@ struct CameraSheet: View {
             let wrist = body.wrist(rightHanded: model.settings.rightHanded)
             if let h = body.hips {
                 let c = frame.view(h)
-                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 7, y: c.y - 7, width: 14, height: 14)), with: .color(Theme.color(.tracker)), lineWidth: 3)
+                let ring = Path(ellipseIn: CGRect(x: c.x - 7, y: c.y - 7, width: 14, height: 14))
+                ctx.stroke(ring, with: .color(Theme.youRing), lineWidth: 5.5)
+                ctx.stroke(ring, with: .color(Theme.color(.tracker)), lineWidth: 3)
                 if let w = wrist {
                     let d = frame.view(w)
                     var arm = Path()
                     arm.move(to: c)
                     arm.addLine(to: d)
-                    ctx.stroke(arm, with: .color(Theme.color(.tracker).opacity(0.8)), lineWidth: 1.5)
-                    ctx.fill(Path(ellipseIn: CGRect(x: d.x - 4.5, y: d.y - 4.5, width: 9, height: 9)), with: .color(Theme.color(.tracker)))
+                    ctx.stroke(arm, with: .color(Theme.youRing), lineWidth: 3.5)
+                    ctx.stroke(arm, with: .color(Theme.color(.tracker).opacity(0.9)), lineWidth: 1.5)
+                    let dot = Path(ellipseIn: CGRect(x: d.x - 4.5, y: d.y - 4.5, width: 9, height: 9))
+                    ctx.fill(dot, with: .color(Theme.color(.tracker)))
+                    ctx.stroke(dot, with: .color(Theme.youRing), lineWidth: 1.5)
                 }
             }
         }

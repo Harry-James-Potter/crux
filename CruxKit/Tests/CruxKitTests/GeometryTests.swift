@@ -61,4 +61,76 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(Vec2(0, 0).lerp(to: Vec2(10, 20), 0.5), Vec2(5, 10))
         XCTAssertEqual(Vec2(1, 2).distance(to: Vec2(4, 6)), 5)
     }
+
+    // MARK: The camera from the table's corners
+
+    /// A camera at `centre` (table coordinates, z up from the table top) looking at `target`, upright, with the lens's
+    /// angle `fov` across the picture's longer side: where a point is in its picture (normalised, top left 0,0).
+    struct Lens {
+        let centre: Vec3, right: Vec3, down: Vec3, ahead: Vec3, focal: Double, aspect: Double
+
+        init(centre: Vec3, target: Vec3, fov: Double, aspect: Double) {
+            self.centre = centre
+            self.aspect = aspect
+            focal = max(aspect, 1) / 2 / tan(fov * .pi / 360)
+            ahead = (target - centre).unit
+            right = ahead.cross(Vec3(0, 0, 1)).unit
+            down = ahead.cross(right)
+        }
+
+        func picture(_ p: Vec3) -> Vec2 {
+            let r = p - centre
+            return Vec2(focal * r.dot(right) / r.dot(ahead) / aspect + 0.5, focal * r.dot(down) / r.dot(ahead) + 0.5)
+        }
+
+        var corners: [Vec2] { Table.corners.map { picture(Vec3($0.x, $0.y, 0)) } }
+    }
+
+    // The phone upright on its tripod behind the far end, 1.80 m off the floor (104 cm above the table top).
+    let tripod = Lens(centre: Vec3(76.25, -230, 104), target: Vec3(76.25, 300, -40), fov: 70, aspect: 9.0 / 16)
+
+    func testTheCameraIsFoundFromTheCorners() throws {
+        for c in tripod.corners { XCTAssertTrue((0...1).contains(c.x) && (0...1).contains(c.y), "\(c) in the picture") }
+        let camera = try XCTUnwrap(TableCamera(corners: tripod.corners, aspect: 9.0 / 16, fieldOfView: 70))
+        XCTAssertEqual(camera.centre.x, 76.25, accuracy: 0.5)
+        XCTAssertEqual(camera.centre.y, -230, accuracy: 0.5)
+        XCTAssertEqual(camera.height, 104, accuracy: 0.5)
+        XCTAssertEqual(camera.focal, tripod.focal, accuracy: 1e-9)
+    }
+
+    func testYourHipsArePlacedAtTheirHeight() throws {
+        let camera = try XCTUnwrap(TableCamera(corners: tripod.corners, aspect: 9.0 / 16, fieldOfView: 70))
+        let hips = Vec3(60, 330, 6)
+        let seen = tripod.picture(hips)
+        let placed = try XCTUnwrap(camera.locate(seen, height: 6))
+        XCTAssertEqual(placed.x, 60, accuracy: 0.5)
+        XCTAssertEqual(placed.y, 330, accuracy: 0.5)
+        // On the table top's plane instead (the homography), the same hips look 30 cm or more further back.
+        let flat = try XCTUnwrap(Homography(from: tripod.corners, to: Table.corners)?.apply(seen))
+        XCTAssertGreaterThan(flat.y - 330, 30)
+        let atZero = try XCTUnwrap(camera.locate(seen, height: 0))
+        XCTAssertEqual(atZero.distance(to: flat), 0, accuracy: 0.5)
+        // And back into the picture.
+        let back = try XCTUnwrap(camera.project(placed, height: 6))
+        XCTAssertEqual(back.distance(to: seen), 0, accuracy: 1e-6)
+    }
+
+    func testTheLensIsWorkedOutWhenItIsNotKnown() throws {
+        let side = Lens(centre: Vec3(40, -230, 120), target: Vec3(90, 310, -30), fov: 68, aspect: 9.0 / 16)
+        for lens in [tripod, side] {
+            let camera = try XCTUnwrap(TableCamera(corners: lens.corners, aspect: 9.0 / 16))
+            XCTAssertEqual(camera.focal, lens.focal, accuracy: lens.focal * 0.01)
+            let hips = Vec3(100, 320, 8)
+            let placed = try XCTUnwrap(camera.locate(lens.picture(hips), height: 8))
+            XCTAssertEqual(placed.distance(to: Vec2(100, 320)), 0, accuracy: 1)
+        }
+    }
+
+    func testNoPlaceForWhatTheCameraCannotSee() throws {
+        let camera = try XCTUnwrap(TableCamera(corners: tripod.corners, aspect: 9.0 / 16, fieldOfView: 70))
+        // Above the camera's own height, a point low in the picture is never reached.
+        XCTAssertNil(camera.locate(Vec2(0.5, 0.9), height: 150))
+        XCTAssertNil(TableCamera(corners: Array(tripod.corners.prefix(3)), aspect: 9.0 / 16))
+        XCTAssertNil(camera.project(Vec2(76, -400), height: 0))
+    }
 }

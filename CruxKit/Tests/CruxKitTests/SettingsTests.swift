@@ -133,6 +133,23 @@ final class SettingsTests: XCTestCase {
     func testPodColours() {
         XCTAssertTrue(Light.off.podColor.isOff)
         XCTAssertEqual(Light.miss.podColor, PodColor(255, 0, 0))
-        XCTAssertEqual(Set(Light.allCases.map(\.podColor)).count, 8)
+        // Four colours in play: the ball's line (both pods), you, good, missed.
+        XCTAssertEqual(Light.from.podColor, Light.target.podColor)
+        XCTAssertEqual(Light.tracker.podColor, PodColor(255, 255, 255))
+        XCTAssertEqual(Light.locked.podColor, Light.good.podColor)
+        XCTAssertEqual(Set([Light.target, .tracker, .good, .miss].map(\.podColor)).count, 4)
+        XCTAssertEqual(Set(Light.allCases.map(\.podColor)).count, 5)
+    }
+
+    func testYourHeightPlacesYourHips() throws {
+        var s = DrillSettings()
+        XCTAssertEqual(s.playerHeight, 175)
+        XCTAssertEqual(s.hipsAboveTable, 175 * 0.52 - 10 - 76, accuracy: 1e-9)
+        s.playerHeight = 190
+        XCTAssertGreaterThan(s.hipsAboveTable, 10)
+        let back = try JSONDecoder().decode(DrillSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back.playerHeight, 190)
+        let wild = try JSONDecoder().decode(DrillSettings.self, from: Data(#"{"playerHeight":20}"#.utf8))
+        XCTAssertEqual(wild.playerHeight, 100)
     }
 }

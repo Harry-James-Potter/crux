@@ -3,15 +3,13 @@ import Foundation
 /// What a pod shows.
 public enum Light: String, Codable, CaseIterable, Sendable {
     case off
-    /// Where the ball comes from (far half, 6 + 6). Blue.
+    /// Where the ball comes from (far half, 6 + 6). Blue, as the target: the two show the ball's line.
     case from
-    /// Where the ball bounces on your half: the target. Yellow.
+    /// Where the ball bounces on your half: the target. Blue.
     case target
-    /// The tracker is on the target, not yet within the tolerance. Orange.
-    case almost
-    /// The tracker is on the target, within the tolerance. Green.
+    /// You are on the target, within the tolerance. Green.
     case locked
-    /// The tracker: the pod whose hitting spot is nearest to you. Magenta.
+    /// The tracker: the pod whose hitting spot is nearest to you, the target too until you're within the tolerance. White.
     case tracker
     /// The ball was good. Green.
     case good
@@ -27,13 +25,10 @@ public enum Light: String, Codable, CaseIterable, Sendable {
     public var podColor: PodColor {
         switch self {
         case .off: return .off
-        case .from: return PodColor(0, 60, 255)
-        case .target: return PodColor(255, 190, 0)
-        case .almost: return PodColor(255, 70, 0)
+        case .from, .target: return PodColor(0, 60, 255)
         case .locked, .good, .placed: return PodColor(0, 255, 30)
-        case .tracker: return PodColor(255, 0, 160)
         case .miss: return PodColor(255, 0, 0)
-        case .waiting, .cue: return PodColor(255, 255, 255)
+        case .tracker, .waiting, .cue: return PodColor(255, 255, 255)
         }
     }
 }

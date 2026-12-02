@@ -40,6 +40,8 @@ public struct DrillSettings: Equatable, Codable, Sendable {
     public var rest: Double = 15
     public var rounds = 8
     public var hiitSounds = true
+    /// Your height (cm): the camera places your hips from it.
+    public var playerHeight: Double = 175
 
     public static let intervals: [Double] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
     public static let tolerances: [Double] = [6, 8, 10, 12, 15, 20]
@@ -47,6 +49,11 @@ public struct DrillSettings: Equatable, Codable, Sendable {
     public static let works: [Double] = [20, 30, 40, 45, 60]
     public static let rests: [Double] = [10, 15, 20, 30, 45, 60]
     public static let roundCounts = [4, 6, 8, 10, 12]
+    public static let playerHeights: [Double] = Array(stride(from: 140.0, through: 210.0, by: 5.0))
+
+    /// Your hips above the table top (cm), in the ready position: about half your height off the floor, a little lower with
+    /// the knees bent. The camera sees your hips, and needs their height to tell how far back you are.
+    public var hipsAboveTable: Double { playerHeight * 0.52 - 10 - Table.height }
 
     /// HIIT: the balls in a round, as many as fit in the work time.
     public var ballsPerRound: Int { max(1, Int((work / interval).rounded())) }
@@ -58,7 +65,7 @@ public struct DrillSettings: Equatable, Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case layout, interval, rightHanded, pivot, tolerance, judgeAt, ballsPerSet, lockSound, stances, swingSpeed
-        case mode, work, rest, rounds, hiitSounds
+        case mode, work, rest, rounds, hiitSounds, playerHeight
     }
 
     public init(from decoder: Decoder) throws {
@@ -79,6 +86,8 @@ public struct DrillSettings: Equatable, Codable, Sendable {
         rest = (try? c.decodeIfPresent(Double.self, forKey: .rest)) ?? d.rest
         rounds = (try? c.decodeIfPresent(Int.self, forKey: .rounds)) ?? d.rounds
         hiitSounds = (try? c.decodeIfPresent(Bool.self, forKey: .hiitSounds)) ?? d.hiitSounds
+        playerHeight = (try? c.decodeIfPresent(Double.self, forKey: .playerHeight)) ?? d.playerHeight
+        playerHeight = min(max(playerHeight, 100), 230)
         work = min(max(work, 5), 300)
         rest = min(max(rest, 0), 300)
         rounds = min(max(rounds, 1), 50)

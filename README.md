@@ -2,11 +2,11 @@
 
 A footwork drill for table tennis with BlazePod lights and the iPhone's camera.
 
-Each ball lights two pods: where it comes from on the far half (blue) and where it bounces on yours (yellow). The phone
-on its tripod behind the far end watches where you stand, and a third light, the **tracker** (magenta), follows you from
-pod to pod: it lights the pod whose hitting spot is nearest to you. Bring the tracker onto the target before you swing:
-the target turns orange when the tracker reaches it, green when you stand where a topspin is played from. At your swing
-the ball is judged and the target shows green (good) or red (missed: too close, too far, late, still moving…).
+Each ball lights two pods in blue, the ball's line: where it comes from on the far half, and where it bounces on yours
+(the target). The phone on its tripod behind the far end watches where you stand, and a white light, the **tracker**,
+follows you from pod to pod: it lights the pod whose hitting spot is nearest to you. Bring it onto the target before you
+swing: the target turns white when you reach it, green when you stand where a topspin is played from. At your swing the
+ball is judged and the target shows green (good) or red (missed: too close, too far, late, still moving…).
 
 Two layouts:
 
@@ -30,7 +30,9 @@ Two modes:
    when its spot is ringed on the drawing. Crux remembers the spots and reconnects those pods on its own.
 2. **Camera**: put the phone upright on the tripod about 2 m behind the far end and 1.8 m high, tilted down so it sees the
    whole table and you behind it. In Camera, tap the table's corners in order: your end left, your end right, far end
-   right, far end left.
+   right, far end left. Set **Your height** in Settings: from the corners and the lens, Crux works out where the camera
+   is, and places your hips at their height (seen from the camera, a few centimetres of height are tens of centimetres
+   of depth).
 3. **Start drill**, or tap any pod. A tap on a pod pauses; another resumes.
 
 Without the camera marked, the pods light as they always have (lights only). The **demo player** (Settings) moves on

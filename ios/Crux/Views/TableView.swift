@@ -133,7 +133,7 @@ struct TableView: View {
         }
         if let you = scene.you {
             ctx.fill(circle(you, 7.5), with: .color(Theme.color(.tracker)))
-            ctx.stroke(circle(you, 7.5), with: .color(Theme.floor), lineWidth: max(1.5, 2.5 * k))
+            ctx.stroke(circle(you, 7.5), with: .color(Theme.youRing), lineWidth: max(1.5, 2.5 * k))
         } else if scene.shot == nil && !scene.halfOnly && scene.placed == nil {
             let spot = SimulatedPlayer.ready(rightHanded: true)
             ctx.stroke(circle(spot, 9), with: .color(.primary), lineWidth: max(1, 2 * k))

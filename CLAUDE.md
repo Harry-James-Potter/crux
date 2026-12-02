@@ -16,7 +16,8 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 
 ## Where things are
 
-- `CruxKit/` (Swift package, no UI, builds on Linux): `Geometry.swift` (points, the picture-to-table homography),
+- `CruxKit/` (Swift package, no UI, builds on Linux): `Geometry.swift` (points, the picture-to-table homography, `TableCamera`: where the camera is, from the corners and the
+  lens, so your hips are placed at their height),
   `Table.swift` (the table, the two layouts and their spots, which pod is on which spot), `Shot.swift` (a ball: contact
   point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
   `DrillMachine.swift` (a set, or HIIT's rounds and rests: lights, judging, counts, on a clock you give it), `Settings.swift` (settings, words,
@@ -47,6 +48,7 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - iOS 26 design (Liquid Glass), system font. The CRUX wordmark is Futura Medium in capitals spaced 0.42 em.
 - Light by default; Settings › Appearance chooses Light, Dark or Automatic. Teal `#00827C` (`#4DA8A3` as a tint in Dark)
   is the one accent: the tint of every control and the fill of primary actions (`ProminentButtonStyle`). The table is
-  black on the floor (`#EEF1F5` light, `#161D2A` dark). Pod colours on screen: from blue, target yellow, almost orange,
-  locked and good green, tracker magenta, miss red.
+  black on the floor (`#EEF1F5` light, `#161D2A` dark). Pod colours, on the pods and on screen: the ball's line blue
+  (where it comes from and the target), you (the tracker) white, locked and good green, miss red; every pod flashes white
+  at the end of a HIIT rest. White on the floor or the camera picture gets a dark ring.
 - Plain, short words in sentence case; buttons say what they do. Dynamic Type, a VoiceOver label on every control.

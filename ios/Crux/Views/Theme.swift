@@ -17,18 +17,17 @@ enum Theme {
     static let night2 = Color(hex: 0x14151D)
     /// A pod that's off, on the black table.
     static let podOff = Color(hex: 0x2A2B31)
+    /// The ring around you (white) on the floor and in the camera picture.
+    static let youRing = Color.black.opacity(0.75)
 
     /// What a pod shows, on screen.
     static func color(_ light: Light) -> Color {
         switch light {
         case .off: return podOff
-        case .from: return Color(hex: 0x2E7BFF)
-        case .target: return Color(hex: 0xFFD60A)
-        case .almost: return Color(hex: 0xFF9F0A)
+        case .from, .target: return Color(hex: 0x2E7BFF)
         case .locked, .good, .placed: return Color(hex: 0x30D158)
-        case .tracker: return Color(hex: 0xFF2DAA)
         case .miss: return Color(hex: 0xFF453A)
-        case .waiting, .cue: return .white
+        case .tracker, .waiting, .cue: return .white
         }
     }
 }

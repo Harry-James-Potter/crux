@@ -16,6 +16,9 @@ struct SettingsView: View {
                     Text("Right").tag(true)
                     Text("Left").tag(false)
                 }
+                Picker("Your height", selection: $model.settings.playerHeight) {
+                    ForEach(DrillSettings.playerHeights, id: \.self) { h in Text("\(Int(h)) cm").tag(h) }
+                }
                 Toggle("Pivot on backhand", isOn: $model.settings.pivot)
                 Picker("Tolerance", selection: $model.settings.tolerance) {
                     ForEach(DrillSettings.tolerances, id: \.self) { v in Text(Words.centimetres(v)).tag(v) }
