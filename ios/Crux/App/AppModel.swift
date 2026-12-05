@@ -96,7 +96,9 @@ final class AppModel {
         } else {
             settings = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
             placement = AppModel.load(Placement.self, AppModel.placementKey) ?? Placement()
-            marks = AppModel.load(TableMarks.self, AppModel.marksKey) ?? TableMarks()
+            // Corners tapped as a mirror image before Crux swapped them back: the right way round from now on.
+            let saved = AppModel.load(TableMarks.self, AppModel.marksKey) ?? TableMarks()
+            marks = TableMarks(corners: Table.unmirrored(saved.corners))
             appearance = Appearance(rawValue: d.string(forKey: AppModel.appearanceKey) ?? "") ?? .light
             #if targetEnvironment(simulator)
             demoPlayer = d.object(forKey: AppModel.demoKey) as? Bool ?? true
@@ -107,6 +109,7 @@ final class AppModel {
             allowFollowers = d.bool(forKey: AppModel.followKey)
         }
         homography = marks.homography
+        if !testing, placement.carry(to: settings.layout) > 0 { save(placement, AppModel.placementKey) }
         pods.remembered = rememberedPods
         pods.onTap = { [weak self] pod, tap in self?.tapped(pod, tap) }
         camera.onBody = { [weak self] body in self?.saw(body) }
@@ -216,7 +219,8 @@ final class AppModel {
     /// Keeps four corners tapped on the camera picture; false when they don't make a table.
     @discardableResult
     func useCorners(_ corners: [Vec2]) -> Bool {
-        let m = TableMarks(corners: corners)
+        // From the camera, your left is on the picture's right: corners tapped the other way are swapped back.
+        let m = TableMarks(corners: Table.unmirrored(corners))
         guard let h = m.homography else { return false }
         marks = m
         homography = h
@@ -237,6 +241,11 @@ final class AppModel {
         placingNext = placement.firstFree(layout)?.id
         if placingNext == nil { placing = nil }
         refreshPlacingLights()
+    }
+
+    /// A new layout: the pods on the spots both layouts share keep lighting there.
+    func layoutChanged() {
+        if placement.carry(to: settings.layout) > 0 { savePlacement() }
     }
 
     func stopPlacing() {

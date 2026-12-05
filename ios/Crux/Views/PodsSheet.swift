@@ -26,14 +26,21 @@ struct PodsSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.placing != nil ? "Tap the pod on the ringed spot" : "Pods on the table")
                             .font(.title3.bold())
-                        Text("\(model.placement.placed(layout)) of \(layout.slots.count) placed")
+                        Text(placedLine(layout))
                             .foregroundStyle(.secondary)
                     }
 
-                    TableView(scene: scene(layout), label: "Spots: \(model.placement.placed(layout)) of \(layout.slots.count) with a pod")
-                        .frame(height: layout == .twelve ? 230 : 330)
-                        .padding(.vertical, 8)
-                        .background(Theme.floor, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    VStack(spacing: 4) {
+                        TableView(scene: scene(layout), label: "Spots: \(model.placement.placed(layout)) of \(layout.slots.count) with a pod, seen from your end")
+                            .frame(height: layout == .twelve ? 230 : 330)
+                        // The spots' left and right are yours: stand at your end to place them.
+                        Text("Seen from your end of the table")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(Theme.floor, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
 
                     if model.placing == nil {
                         Button(model.someNotPlaced ? "Place pods" : "Place again") {
@@ -81,6 +88,13 @@ struct PodsSheet: View {
             model.pods.searching = false
             model.stopPlacing()
         }
+    }
+
+    /// How many spots have a pod, and the spot to tap next while placing.
+    private func placedLine(_ layout: TableLayout) -> String {
+        let line = "\(model.placement.placed(layout)) of \(layout.slots.count) placed"
+        guard model.placing != nil, let next = model.placingNext.flatMap({ layout.slot($0) }) else { return line }
+        return line + " · next: \(next.name)"
     }
 
     private func scene(_ layout: TableLayout) -> TableScene {

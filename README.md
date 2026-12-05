@@ -58,12 +58,16 @@ own camera is in use (marking the table, or a set it films), as the camera needs
 ## Setting up
 
 1. **Pods**: Drill › Pods (or the pods chip). The pods nearby connect; tap **Place pods**, then tap each pod on the table
-   when its spot is ringed on the drawing. Crux remembers the spots and reconnects those pods on its own.
+   when its spot is ringed on the drawing, which is seen from your end (left and right are yours). Crux remembers the
+   spots and reconnects those pods on its own. Each layout keeps its own spots: for **12 on my side**, place the pods
+   again; the six places it shares with 6 + 6 (the corners and the middle of your end line, the side lines) keep their
+   pods, so only the pods you move are to place.
 2. **Camera**: put the phone upright on the tripod about 2 m behind the far end and 1.8 m high, tilted down so it sees the
    whole table and you behind it. In Camera, tap the table's corners in order: your end left, your end right, far end
-   right, far end left. Set **Your height** in Settings: from the corners and the lens, Crux works out where the camera
-   is, and places your hips at their height (seen from the camera, a few centimetres of height are tens of centimetres
-   of depth).
+   right, far end left. The camera faces you, so your end is at the top of the picture and its left corner on the
+   picture's right; corners tapped as a mirror image (left for right, or one end for the other) are swapped back. Set
+   **Your height** in Settings: from the corners and the lens, Crux works out where the camera is, and places your hips
+   at their height (seen from the camera, a few centimetres of height are tens of centimetres of depth).
 3. **Start drill**, or tap any pod. A tap on a pod pauses; another resumes.
 
 Without the camera marked, the pods light as they always have (lights only). The **demo player** (Settings) moves on

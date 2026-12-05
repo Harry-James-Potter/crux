@@ -54,6 +54,41 @@ final class TableTests: XCTestCase {
         p.remove("A")
         XCTAssertEqual(p.placed(.twelve), 0)
     }
+
+    func testPodsThatStayPutKeepLightingInTheOtherLayout() {
+        // 6 + 6's near half and 12's end line and middle share six places.
+        let twins = TableLayout.sixAndSix.slots.map { TableLayout.twelve.twin(of: $0)?.id }
+        XCTAssertEqual(twins, [nil, nil, nil, nil, nil, nil,
+                               "twelve.near.0", "twelve.near.2", "twelve.near.3", "twelve.near.5", "twelve.near.6", "twelve.near.11"])
+        var p = Placement()
+        for (i, s) in TableLayout.sixAndSix.slots.enumerated() { p.place("P\(i)", at: s.id) }
+        // Moving to 12 on my side: the near half's pods have their spots there at once, the far half's are to place.
+        XCTAssertEqual(p.carry(to: .twelve), 6)
+        XCTAssertEqual(p.placed(.twelve), 6)
+        XCTAssertEqual(p.pod(at: "twelve.near.0"), "P6")
+        XCTAssertEqual(p.pod(at: "twelve.near.2"), "P7")
+        XCTAssertEqual(p.pod(at: "twelve.near.6"), "P10")
+        XCTAssertEqual(p.firstFree(.twelve)?.id, "twelve.near.1")
+        XCTAssertEqual(p.placed(.sixAndSix), 12)
+        XCTAssertEqual(p.carry(to: .twelve), 0)
+        // A spot already given, and a pod that has a spot, are left alone.
+        var q = Placement()
+        q.place("A", at: "six.near.0")
+        q.place("B", at: "six.near.1")
+        q.place("X", at: "twelve.near.0")
+        q.place("B", at: "twelve.near.9")
+        XCTAssertEqual(q.carry(to: .twelve), 0)
+        XCTAssertEqual(q.pod(at: "twelve.near.0"), "X")
+        XCTAssertEqual(q.slot(of: "B", in: .twelve)?.id, "twelve.near.9")
+        // And back: 12's pods on the shared places have them in 6 + 6.
+        var r = Placement()
+        r.place("E", at: "twelve.near.5")
+        r.place("M", at: "twelve.near.11")
+        r.place("N", at: "twelve.near.8")
+        XCTAssertEqual(r.carry(to: .sixAndSix), 2)
+        XCTAssertEqual(r.pod(at: "six.near.3"), "E")
+        XCTAssertEqual(r.pod(at: "six.near.5"), "M")
+    }
 }
 
 final class ShotTests: XCTestCase {

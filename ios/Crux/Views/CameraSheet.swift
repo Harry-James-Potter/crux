@@ -57,7 +57,7 @@ struct CameraSheet: View {
         .alert("These corners don't make a table", isPresented: $invalid) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Tap them in order: your end left, your end right, far end right, far end left.")
+            Text("Tap them in order, going round the table: your end left, your end right, far end right, far end left.")
         }
     }
 
@@ -82,7 +82,9 @@ struct CameraSheet: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .frame(maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(taps.count < 4 ? "Camera picture. Tap corner \(taps.count + 1): \(Table.cornerNames[taps.count])" : "Camera picture, table marked")
+        .accessibilityLabel(taps.count < 4
+            ? "Camera picture. Tap corner \(taps.count + 1): \(Table.cornerNames[taps.count]), \(Table.cornerPlaces[taps.count].lowercased()) of the table"
+            : "Camera picture, table marked")
         .accessibilityAddTraits(.allowsDirectInteraction)
     }
 
@@ -129,6 +131,12 @@ struct CameraSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(taps.count < 4 ? "Tap corner \(taps.count + 1): \(Table.cornerNames[taps.count].lowercased())" : "Table marked")
                 .font(.headline)
+            if taps.count < 4 {
+                // The camera faces you: your left is on the picture's right.
+                Text("\(Table.cornerPlaces[taps.count]) of the table in the picture")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 10) {
                 ForEach(0..<4, id: \.self) { i in
                     HStack(spacing: 10) {
@@ -137,7 +145,10 @@ struct CameraSheet: View {
                             .foregroundStyle(.white)
                             .frame(width: 24, height: 24)
                             .background(i < taps.count ? Theme.accentFill : Color.secondary.opacity(0.5), in: Circle())
-                        Text(Table.cornerNames[i]).font(.subheadline)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(Table.cornerNames[i]).font(.subheadline)
+                            Text(Table.cornerPlaces[i]).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }

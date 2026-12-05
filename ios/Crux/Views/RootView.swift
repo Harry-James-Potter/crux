@@ -35,6 +35,7 @@ struct RootView: View {
             SessionView()
         }
         .onChange(of: model.settings) { _, _ in model.saveSettings() }
+        .onChange(of: model.settings.layout) { _, _ in model.layoutChanged() }
     }
 }
 
@@ -306,6 +307,10 @@ struct DrillView: View {
             let s = model.shownStatus
             return "The set runs on the \(model.follower.device): \(s.ready.isEmpty ? "no pods" : s.pods), "
                 + (s.demo ? "demo player." : s.tableMarked ? "camera ready." : "lights only.")
+        }
+        // Each layout keeps its own spots for the pods: one without any lights nothing.
+        if model.placement.placed(st.layout) == 0, !model.placement.pods.isEmpty {
+            return "No pods placed for \(st.layout.title) yet: place them in Pods."
         }
         if st.mode == .hiit {
             return "\(st.rounds) rounds of \(st.ballsPerRound) balls with \(Int(st.rest)) s rest: \(Words.clock(st.hiitLength)) in all."

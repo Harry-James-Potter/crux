@@ -18,7 +18,8 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 
 - `CruxKit/` (Swift package, no UI, builds on Linux): `Geometry.swift` (points, the picture-to-table homography,
   `TableCamera`: where the camera is, from the corners and the lens, so your hips are placed at their height),
-  `Table.swift` (the table, the two layouts and their spots, which pod is on which spot), `Shot.swift` (a ball: contact
+  `Table.swift` (the table, the two layouts and their spots, which pod is on which spot, the pods that keep their
+  place from one layout to the other, corners tapped as a mirror image swapped back), `Shot.swift` (a ball: contact
   point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
   `DrillMachine.swift` (a set, HIIT's rounds and rests, or a game's turns: lights, judging, counts, each ball's points and
   record, on a clock you give it), `Game.swift` (a game's rules: the warm-up, lives, combos, levels; players, turns,

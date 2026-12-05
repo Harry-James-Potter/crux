@@ -55,6 +55,27 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(q.y, 369.21985816, accuracy: 1e-5)
     }
 
+    func testCornersTappedAsAMirrorAreSwappedBack() {
+        let p = picture
+        // The right way round: kept.
+        XCTAssertEqual(Table.unmirrored(p), p)
+        // Left for right, as on the picture: your end's left is on its right, since the camera faces you.
+        XCTAssertEqual(Table.unmirrored([p[1], p[0], p[3], p[2]]), p)
+        // One end for the other.
+        XCTAssertEqual(Table.unmirrored([p[3], p[2], p[1], p[0]]), p)
+        // Swapped back, they make the table the right way round: a point right of the picture's middle is on your left.
+        // Reference value (numpy).
+        let h = Homography(from: Table.unmirrored([p[1], p[0], p[3], p[2]]), to: Table.corners)
+        XCTAssertEqual(h?.apply(Vec2(0.6, 0.45))?.x ?? -1, 41.5542328, accuracy: 1e-5)
+        // A camera behind your end, the corners tapped as it sees them: the right way round already.
+        let behindYou = [Vec2(0.15, 0.80), Vec2(0.85, 0.80), Vec2(0.69, 0.37), Vec2(0.31, 0.37)]
+        XCTAssertEqual(Table.unmirrored(behindYou), behindYou)
+        // No table at all (a bow tie, three corners): as they are, for the map to refuse.
+        let bowTie = [p[0], p[1], p[3], p[2]]
+        XCTAssertEqual(Table.unmirrored(bowTie), bowTie)
+        XCTAssertEqual(Table.unmirrored(Array(p.prefix(3))), Array(p.prefix(3)))
+    }
+
     func testVectors() {
         XCTAssertEqual(Vec2(3, 4).length, 5)
         XCTAssertEqual(Vec2(0, 0).normalized, .zero)

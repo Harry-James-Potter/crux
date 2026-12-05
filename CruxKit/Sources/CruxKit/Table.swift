@@ -12,6 +12,22 @@ public enum Table {
     /// The four corners, in the order they are tapped on the camera picture.
     public static let corners: [Vec2] = [Vec2(0, length), Vec2(width, length), Vec2(width, 0), Vec2(0, 0)]
     public static let cornerNames = ["Your end, left", "Your end, right", "Far end, right", "Far end, left"]
+    /// Where each corner is in the picture of a camera behind the far end, facing you: your end at the top, your left on
+    /// the picture's right.
+    public static let cornerPlaces = ["Top right", "Top left", "Bottom left", "Bottom right"]
+
+    /// The table's corners tapped on the camera's picture, in `cornerNames`' order, the right way round. A camera above
+    /// the table can't see it mirrored, so corners tapped as a mirror image (left for right, as the camera faces you, or
+    /// one end for the other) are swapped back. Which is told by the camera's place, behind the far end: that end is the
+    /// nearer one, lower in the picture (y grows downwards). Corners that make no table come back as they are.
+    public static func unmirrored(_ tapped: [Vec2]) -> [Vec2] {
+        guard tapped.count == 4 else { return tapped }
+        let seen = Homography.turns(tapped), table = Homography.turns(corners)
+        guard seen != 0, seen != table else { return tapped }
+        let yours = tapped[0].y + tapped[1].y, far = tapped[2].y + tapped[3].y
+        // Left for right: swap the two corners of each end. One end for the other: swap the ends.
+        return far > yours ? [tapped[1], tapped[0], tapped[3], tapped[2]] : [tapped[3], tapped[2], tapped[1], tapped[0]]
+    }
 }
 
 /// How the pods are set out.
@@ -36,6 +52,12 @@ public enum TableLayout: String, Codable, CaseIterable, Identifiable, Sendable {
     /// The layout a slot belongs to.
     public static func of(slot id: String) -> TableLayout? {
         TableLayout.allCases.first { id.hasPrefix($0.rawValue + ".") }
+    }
+
+    /// The spot of this layout at the same place on the table as `slot` (within 1 cm), if there is one: 6 + 6's near half
+    /// and 12's end line and middle share six.
+    public func twin(of slot: Slot) -> Slot? {
+        slots.first { $0.half == slot.half && $0.position.distance(to: slot.position) < 1 }
     }
 
     private static let endX = [12.7, 64, 88.5, 139.8]
@@ -121,6 +143,22 @@ public struct Placement: Codable, Equatable, Sendable {
 
     public mutating func clear(_ layout: TableLayout) {
         for s in layout.slots { pods[s.id] = nil }
+    }
+
+    /// Gives `layout`'s empty spots the pods on the other layout's spots at the same place, so the pods that stay put when
+    /// you change layouts light at once. A pod that has a spot in `layout` keeps it. Returns how many were given one.
+    @discardableResult
+    public mutating func carry(to layout: TableLayout) -> Int {
+        var given = 0
+        for other in TableLayout.allCases where other != layout {
+            for s in other.slots {
+                guard let pod = pods[s.id], let twin = layout.twin(of: s), pods[twin.id] == nil, slot(of: pod, in: layout) == nil
+                else { continue }
+                pods[twin.id] = pod
+                given += 1
+            }
+        }
+        return given
     }
 
     public func placed(_ layout: TableLayout) -> Int { layout.slots.filter { pods[$0.id] != nil }.count }
