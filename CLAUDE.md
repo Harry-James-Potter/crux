@@ -60,7 +60,8 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias
   8 cm and hold 6 cm, tolerance 10 cm). Judging has moved on from it: a ball is good in the hitting zone, where your
   stroke crosses the ball's path (1.5× the tolerance across, 2× nearer to 5× further back), not within the tolerance
-  of one spot; the target is green as soon as you're in it, and a swing out of the zone doesn't end the ball while another can come. Where to stand is beside the ball and behind it along the ball's path, so a
+  of one spot; the target is green as soon as you're in it. Balls are judged on the beat by default (80% of the time between balls,
+  no swing needed); at your swing as a choice, where a swing out of the zone doesn't end the ball while another can come. Where to stand is beside the ball and behind it along the ball's path, so a
   diagonal ball comes in front of you. Change core.js and `Shot` together, with the reference values in `TableTests`.
 - Swift 5 language mode, minimal concurrency checking, iOS 17. Classes aren't `@MainActor`: Core Bluetooth runs on the
   main queue and camera results are passed to the main queue.

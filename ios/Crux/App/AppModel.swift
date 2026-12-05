@@ -64,6 +64,8 @@ final class AppModel {
     let testing = ProcessInfo.processInfo.arguments.contains("-UITesting")
 
     private static let settingsKey = "crux.settings"
+    /// Set once the balls were moved to being judged on the beat.
+    private static let beatKey = "crux.judgedOnTheBeat"
     private static let placementKey = "crux.placement"
     private static let marksKey = "crux.marks"
     private static let appearanceKey = "crux.appearance"
@@ -97,6 +99,13 @@ final class AppModel {
             sessions = args.contains("-History") ? (SampleHistory.make() + SampleHistory.games()).sorted { $0.date > $1.date } : []
         } else {
             settings = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
+            // Balls judged on the beat from now on: it was at your swing, which the camera can miss, and nothing said so.
+            // Once; after that, Settings › Judge at keeps your choice.
+            if !d.bool(forKey: AppModel.beatKey) {
+                settings.judgeAt = .beat
+                if let data = try? JSONEncoder().encode(settings) { d.set(data, forKey: AppModel.settingsKey) }
+                d.set(true, forKey: AppModel.beatKey)
+            }
             placement = AppModel.load(Placement.self, AppModel.placementKey) ?? Placement()
             // Corners saved in any order, or tapped as a mirror image before: each named by the table's shape.
             let saved = AppModel.load(TableMarks.self, AppModel.marksKey) ?? TableMarks()

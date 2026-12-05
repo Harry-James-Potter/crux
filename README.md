@@ -4,16 +4,16 @@ A footwork drill for table tennis with BlazePod lights and the iPhone's camera.
 
 Each ball lights two pods in blue, the ball's line: where it comes from on the far half, and where it bounces on yours
 (the target). The phone on its tripod behind the far end watches where you stand, and a white light, the **tracker**,
-follows you from pod to pod: it lights the pod whose hitting spot is nearest to you. Bring it onto the target before you
-swing: the target turns green as soon as you stand in its **hitting zone**, where your stroke crosses the ball's path.
+follows you from pod to pod: it lights the pod whose hitting spot is nearest to you. Bring it onto the target in time:
+the target turns green as soon as you stand in its **hitting zone**, where your stroke crosses the ball's path.
 The zone runs along the path, as you can meet the ball a little sooner or later on its way: at the 10 cm tolerance, 15 cm
 either way across the path from your reach, and from 20 cm nearer to 50 cm further back along it (Settings › Tolerance
-widens it). At your swing the ball is judged from where you stood just before it, and the target shows green (good) or
-red (missed: too close, too far, late, still moving…). A swing out of the zone, or on the move (an arm swinging on the
-way), doesn't end the ball while there's time for another: the last one counts. The camera sees a swing from your
-wrist's speed against your hips, and a **Swing** chip shows each one it sees. To train the footwork alone, set Settings ›
-Judge at to **The beat**: each ball is then judged at 80% of the time between balls, from where you stand, no swing
-needed.
+widens it). On **the beat**, at 80% of the time between two balls (1 s after the lights at a ball every 1.25 s), the ball
+is judged from where you stand, settled, and the target shows green (good) or red (missed: too close, too far, late,
+still moving…): the footwork itself, no swing needed. Settings › Judge at › **Your swing** judges at your shadow stroke
+instead, from where you stood just before it. The camera sees a swing from your wrist's speed against your hips, which a
+blurred wrist at full speed can hide, and a **Swing** chip shows each one it sees. A swing out of the zone, or on the
+move (an arm swinging on the way), doesn't end the ball while there's time for another: the last one counts.
 
 Two layouts:
 

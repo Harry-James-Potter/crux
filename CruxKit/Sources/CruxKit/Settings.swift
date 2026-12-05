@@ -2,10 +2,10 @@ import Foundation
 
 /// When a ball is judged.
 public enum JudgeMoment: String, Codable, CaseIterable, Sendable {
+    /// On the beat, at 80% of the time between two balls: where you stand then, no swing needed. The footwork itself.
+    case beat
     /// At your swing, seen by the camera (no swing: a miss).
     case swing
-    /// On the beat, at 80% of the time between two balls.
-    case beat
 
     public var title: String { self == .swing ? "Your swing" : "The beat" }
 }
@@ -33,7 +33,7 @@ public struct DrillSettings: Equatable, Codable, Sendable {
     public var pivot = true
     /// How near the hitting spot counts as there (cm).
     public var tolerance: Double = 10
-    public var judgeAt: JudgeMoment = .swing
+    public var judgeAt: JudgeMoment = .beat
     /// Balls in a set; 0 for no limit.
     public var ballsPerSet = 30
     public var lockSound = true

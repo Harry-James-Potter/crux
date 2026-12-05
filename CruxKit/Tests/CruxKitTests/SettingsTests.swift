@@ -17,7 +17,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(old.interval, 0.6)
         XCTAssertEqual(old.tolerance, 10)
         XCTAssertEqual(old.stances, .standard)
-        XCTAssertEqual(old.judgeAt, .swing)
+        XCTAssertEqual(old.judgeAt, .beat)
         let empty = try JSONDecoder().decode(DrillSettings.self, from: Data("{}".utf8))
         XCTAssertEqual(empty, DrillSettings())
         XCTAssertEqual(old.mode, .set)
