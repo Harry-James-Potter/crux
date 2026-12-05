@@ -98,14 +98,15 @@ final class AppModel {
             // Sets over the last weeks, for Progress.
             sessions = args.contains("-History") ? (SampleHistory.make() + SampleHistory.games()).sorted { $0.date > $1.date } : []
         } else {
-            settings = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
+            var stored = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
             // Balls judged on the beat from now on: it was at your swing, which the camera can miss, and nothing said so.
             // Once; after that, Settings › Judge at keeps your choice.
             if !d.bool(forKey: AppModel.beatKey) {
-                settings.judgeAt = .beat
-                if let data = try? JSONEncoder().encode(settings) { d.set(data, forKey: AppModel.settingsKey) }
+                stored.judgeAt = .beat
+                if let data = try? JSONEncoder().encode(stored) { d.set(data, forKey: AppModel.settingsKey) }
                 d.set(true, forKey: AppModel.beatKey)
             }
+            settings = stored
             placement = AppModel.load(Placement.self, AppModel.placementKey) ?? Placement()
             // Corners saved in any order, or tapped as a mirror image before: each named by the table's shape.
             let saved = AppModel.load(TableMarks.self, AppModel.marksKey) ?? TableMarks()
