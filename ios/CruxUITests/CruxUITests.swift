@@ -81,8 +81,14 @@ final class CruxUITests: XCTestCase {
         let camera = app.buttons["Camera not set up. Open Camera."]
         if camera.waitForExistence(timeout: 5) {
             camera.tap()
-            sleep(2)
+            // Crux looks for the table (a drawn one in the UI tests) and puts its corners on it, to adjust.
+            let use = app.buttons["useCorners"]
+            XCTAssertTrue(use.waitForExistence(timeout: 20))
+            sleep(1)
             keep(app, "9-camera")
+            use.tap()
+            sleep(2)
+            keep(app, "10-drill-camera")
         }
     }
 
@@ -205,6 +211,21 @@ final class CruxUITests: XCTestCase {
         XCTAssertTrue(openTab(app, "Progress"))
         XCTAssertTrue(labelled(app, "Score per set").waitForExistence(timeout: 10))
         keep(app, "progress-1")
+        // A player of the games: their turns, apart from your sets.
+        let whose = app.buttons["player"]
+        if whose.waitForExistence(timeout: 5) {
+            whose.tap()
+            let other = app.buttons["Player 1"]
+            if other.waitForExistence(timeout: 5) {
+                other.tap()
+                sleep(2)
+                keep(app, "progress-0-player")
+                whose.tap()
+                let mine = app.buttons["Your sets"]
+                if mine.waitForExistence(timeout: 5) { mine.tap() }
+                sleep(1)
+            }
+        }
         app.swipeUp()
         sleep(1)
         keep(app, "progress-2")

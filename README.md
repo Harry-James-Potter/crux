@@ -30,8 +30,10 @@ Three modes:
   every 5 good balls make a new level, its balls 10% faster. Between two turns, 6 seconds to swap, the pods flashing
   white in the last three. The game's screen shows the turn's points, the run, the level, the lives, and what to beat:
   the best turn of the game, then the high score. At the end, the results; **High scores** keeps the 10 best turns
-  with their names. A game is judged, so it needs the camera (or the demo player), and it stays out of Progress. Set
-  mode stays as it was, at your regular speed.
+  with their names. A game is judged, so it needs the camera (or the demo player). Its turns stay out of your sets'
+  progress: each player has their own in Progress. With several people in the picture, the camera follows the one
+  behind your end of the table (the player), not the next one waiting beside it. Set mode stays as it was, at your
+  regular speed.
 
 ## Score and progress
 
@@ -45,7 +47,8 @@ screen shows each ball's points as it's judged, and the score so far.
 where the points go, each stroke, where you stood at each ball against the hitting spot (stroke by stroke, with where
 on average: 3 cm behind, 2 cm left…), and your weak spots on the table (each target's points per ball). **Activity**
 lists every set; a set's page has its score, where you stood, and every ball. Share it all as a spreadsheet from
-Activity.
+Activity. When games have been played, the menu at the top right of Progress shows each player's progress instead:
+their turns, each one counted as a set.
 
 ## On an iPad
 
@@ -63,11 +66,13 @@ own camera is in use (marking the table, or a set it films), as the camera needs
    again; the six places it shares with 6 + 6 (the corners and the middle of your end line, the side lines) keep their
    pods, so only the pods you move are to place.
 2. **Camera**: put the phone upright on the tripod about 2 m behind the far end and 1.8 m high, tilted down so it sees the
-   whole table and you behind it. In Camera, tap the table's corners in order: your end left, your end right, far end
-   right, far end left. The camera faces you, so your end is at the top of the picture and its left corner on the
-   picture's right; corners tapped as a mirror image (left for right, or one end for the other) are swapped back. Set
-   **Your height** in Settings: from the corners and the lens, Crux works out where the camera is, and places your hips
-   at their height (seen from the camera, a few centimetres of height are tens of centimetres of depth).
+   whole table and you behind it. Open Camera: Crux finds the table on a frame of the picture and puts its four corners
+   on it, as the Notes app finds a page (where the tripod usually sees them when it can't tell). Drag any corner onto
+   the table's own to adjust it, a loupe showing what's under your finger, then **Use these corners**. The order doesn't
+   matter: the camera faces you, so the shape tells which corner is which (your end at the top, its left corner on the
+   picture's right), and the picture says which end it took for yours. Set **Your height** in Settings: from the
+   corners and the lens, Crux works out where the camera is, and places your hips at their height (seen from the camera,
+   a few centimetres of height are tens of centimetres of depth).
 3. **Start drill**, or tap any pod. A tap on a pod pauses; another resumes.
 
 Without the camera marked, the pods light as they always have (lights only). The **demo player** (Settings) moves on

@@ -12,22 +12,6 @@ public enum Table {
     /// The four corners, in the order they are tapped on the camera picture.
     public static let corners: [Vec2] = [Vec2(0, length), Vec2(width, length), Vec2(width, 0), Vec2(0, 0)]
     public static let cornerNames = ["Your end, left", "Your end, right", "Far end, right", "Far end, left"]
-    /// Where each corner is in the picture of a camera behind the far end, facing you: your end at the top, your left on
-    /// the picture's right.
-    public static let cornerPlaces = ["Top right", "Top left", "Bottom left", "Bottom right"]
-
-    /// The table's corners tapped on the camera's picture, in `cornerNames`' order, the right way round. A camera above
-    /// the table can't see it mirrored, so corners tapped as a mirror image (left for right, as the camera faces you, or
-    /// one end for the other) are swapped back. Which is told by the camera's place, behind the far end: that end is the
-    /// nearer one, lower in the picture (y grows downwards). Corners that make no table come back as they are.
-    public static func unmirrored(_ tapped: [Vec2]) -> [Vec2] {
-        guard tapped.count == 4 else { return tapped }
-        let seen = Homography.turns(tapped), table = Homography.turns(corners)
-        guard seen != 0, seen != table else { return tapped }
-        let yours = tapped[0].y + tapped[1].y, far = tapped[2].y + tapped[3].y
-        // Left for right: swap the two corners of each end. One end for the other: swap the ends.
-        return far > yours ? [tapped[1], tapped[0], tapped[3], tapped[2]] : [tapped[3], tapped[2], tapped[1], tapped[0]]
-    }
 }
 
 /// How the pods are set out.

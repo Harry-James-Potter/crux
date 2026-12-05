@@ -8,6 +8,8 @@ struct DashboardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var span: Span = .month
+    /// Whose progress: nil for your sets, or a player of the games (their turns).
+    @State private var player: String?
 
     enum Span: String, CaseIterable, Identifiable {
         case month, quarter, all
@@ -48,7 +50,10 @@ struct DashboardView: View {
                                        description: Text("Play a set with the camera: each ball gets a score."))
             } else {
                 let now = Date()
-                let report = ProgressReport(records: model.sessions, since: span.start(now), now: now)
+                let players = ProgressReport.players(in: model.sessions)
+                let who = player.flatMap { players.contains($0) ? $0 : nil }
+                let records = who.map { ProgressReport.turns(of: $0, in: model.sessions) } ?? model.sessions
+                let report = ProgressReport(records: records, since: span.start(now), now: now)
                 ScrollView {
                     content(report)
                         .padding(.horizontal, wide ? 24 : 16)
@@ -60,6 +65,27 @@ struct DashboardView: View {
         }
         .background(Theme.floor.ignoresSafeArea())
         .navigationTitle("Progress")
+        .toolbar {
+            // Each player of the games has progress of their own: their turns, apart from your sets.
+            let players = ProgressReport.players(in: model.sessions)
+            if !players.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Whose progress", selection: $player) {
+                            Text("Your sets").tag(String?.none)
+                            ForEach(players, id: \.self) { name in
+                                Text(name).tag(String?.some(name))
+                            }
+                        }
+                    } label: {
+                        Label(player ?? "Your sets", systemImage: "person.2")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .accessibilityLabel("Whose progress: \(player ?? "your sets")")
+                    .accessibilityIdentifier("player")
+                }
+            }
+        }
     }
 
     private func content(_ r: ProgressReport) -> some View {

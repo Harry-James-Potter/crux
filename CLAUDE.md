@@ -19,7 +19,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - `CruxKit/` (Swift package, no UI, builds on Linux): `Geometry.swift` (points, the picture-to-table homography,
   `TableCamera`: where the camera is, from the corners and the lens, so your hips are placed at their height),
   `Table.swift` (the table, the two layouts and their spots, which pod is on which spot, the pods that keep their
-  place from one layout to the other, corners tapped as a mirror image swapped back), `Shot.swift` (a ball: contact
+  place from one layout to the other), `TableFinder.swift` (the table's corners named from their shape, in any order:
+  the camera is behind the far end, facing you; the table among the quadrilaterals Vision finds, by how like a table
+  seen from the tripod each is (`TableCamera.misfit`), two halves joined at the net; the person playing among several), `Shot.swift` (a ball: contact
   point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
   `DrillMachine.swift` (a set, HIIT's rounds and rests, or a game's turns: lights, judging, counts, each ball's points and
   record, on a clock you give it), `Game.swift` (a game's rules: the warm-up, lives, combos, levels; players, turns,
@@ -32,8 +34,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
   another device: `LiveSet`, what the set screen shows; the messages; `RemoteWire`, their framing).
 - `ios/` (the app): `project.yml` (XcodeGen; `Crux.xcodeproj` is generated, not committed), `Config/Crux.xcconfig`
   (bundle id, team; `Local.xcconfig` overrides it and isn't committed), `Crux/App` (`CruxApp`, `AppModel`),
-  `Crux/Pods` (`PodCentral`: Core Bluetooth), `Crux/Camera` (`CameraService`: capture and Vision's body pose,
-  `CameraPreview`), `Crux/Drill` (`DrillEngine`: the set on a 60 Hz clock; `Tones`: the lock and HIIT's sounds), `Crux/Remote`
+  `Crux/Pods` (`PodCentral`: Core Bluetooth), `Crux/Camera` (`CameraService`: capture, Vision's body pose for everyone in the
+  frame (the app follows the player), a still frame on request; `TableDetector`: Vision's rectangles, and a drawn table
+  for the UI tests; `CameraPreview`), `Crux/Drill` (`DrillEngine`: the set on a 60 Hz clock; `Tones`: the lock and HIIT's sounds), `Crux/Remote`
   (`RemoteHost`: Bonjour `_crux._tcp`, peer to peer, the set 15 times a second and the camera's pictures; `RemoteFollower`;
   `LoopbackLink` for the UI tests, `-Following`), `Crux/Views` (`DashboardView`: Progress, with Swift Charts; the set
   screen and the drill page have an iPad layout, by horizontal size class), `Crux/Resources`. The iPhone is portrait
@@ -48,8 +51,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - `swift test` in `CruxKit/` runs on Linux too; use it first. CI tests CruxKit on Linux on every push, and builds the
   app for the simulator when the commit message has `[ios]`: the UI tests run on an iPhone and an iPad simulator, and
   their screenshots (the iPad's named `ipad-…`) go to the `ci/screens` branch. UI tests launch with `-UITesting`
-  (nothing saved, the demo player, no opening), and `-HIIT`, `-Game` (two players, a short warm-up), `-Dark`,
-  `-Following`, `-History` (sets over the last weeks), `-Launch` (the opening, held until tapped).
+  (nothing saved, the demo player, no opening, the drawn table for Camera), and `-HIIT`, `-Game` (two players, a short
+  warm-up), `-Dark`, `-Following`, `-History` (sets over the last weeks, and two games), `-Launch` (the opening, held
+  until tapped).
 - `[testflight]` in a commit message sends that commit to TestFlight once CI passes (release.yml). The repository is
   public and so are the workflow's logs: keep names, the team ID and anything from the build out of them.
 - The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias

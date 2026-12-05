@@ -275,6 +275,37 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(GamePlayer.named((1...8).map { GamePlayer(name: "P\($0)") }).count, GameRules.maxPlayers)
     }
 
+    func testEachPlayerHasProgress() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let games = SampleHistory.games(now: now)
+        XCTAssertEqual(games.count, 2)
+        XCTAssertGreaterThan(games[0].date, games[1].date)
+        let records = games + SampleHistory.make(count: 4, now: now)
+        // The one who played last first.
+        XCTAssertEqual(ProgressReport.players(in: records), ["Player 2", "Player 1"])
+        XCTAssertEqual(ProgressReport.players(in: SampleHistory.make(count: 4, now: now)), [])
+        // Each turn as a set of its own, with its balls and their points.
+        let mine = ProgressReport.turns(of: "Player 1", in: records)
+        XCTAssertEqual(mine.count, 2)
+        for (turn, game) in zip(mine, games) {
+            let t = try XCTUnwrap(game.game?.turns.first)
+            XCTAssertEqual(t.player, "Player 1")
+            XCTAssertEqual(turn.balls, t.balls)
+            XCTAssertEqual(turn.log?.count, t.balls)
+            XCTAssertEqual(turn.stats.reps, t.balls)
+            XCTAssertEqual(turn.stats.good, t.good)
+            XCTAssertEqual(turn.date, game.date)
+            XCTAssertNil(turn.game)
+            let scores = turn.log?.map(\.score.total) ?? []
+            XCTAssertEqual(turn.stats.score ?? -1, scores.reduce(0, +) / Double(max(scores.count, 1)), accuracy: 1e-9)
+        }
+        XCTAssertEqual(ProgressReport.turns(of: "Player 2", in: records).count, 2)
+        XCTAssertEqual(ProgressReport.turns(of: "Nobody", in: records).count, 0)
+        // Their progress.
+        let report = ProgressReport(records: mine, now: now)
+        XCTAssertEqual(report.sets.count, 2)
+    }
+
     func testProgressLeavesGamesOut() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let history = SampleHistory.make(count: 4, now: now)

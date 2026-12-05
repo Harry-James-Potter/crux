@@ -168,6 +168,9 @@ public struct TableCamera: Equatable, Sendable {
     public let centre: Vec3
     /// The sign of the table's z on the camera's side: heights are `up` × z.
     let up: Double
+    /// How far the corners are from a table's: its two sides, as seen through the lens, should be square and as long as
+    /// each other once scaled to the table's size. 0 for a table exactly; a half of the table taken for all of it is 0.67.
+    public let misfit: Double
 
     /// `corners`: the table's corners in the picture, in the order of `Table.corners`. `aspect`: the picture's width over
     /// its height. `fieldOfView`: the lens's angle across the picture's longer side, in degrees; without it, the lens is
@@ -189,6 +192,8 @@ public struct TableCamera: Equatable, Sendable {
         // The homography is the lens times [r1 r2 t], up to a scale.
         let c1 = Vec3(m[0] / f, m[3] / f, m[6]), c2 = Vec3(m[1] / f, m[4] / f, m[7]), c3 = Vec3(m[2] / f, m[5] / f, m[8])
         guard c1.length > 0, c2.length > 0 else { return nil }
+        let l1 = c1.length, l2 = c2.length
+        let unlike = abs(l1 - l2) / ((l1 + l2) / 2) + abs(c1.dot(c2)) / (l1 * l2)
         var k = 2 / (c1.length + c2.length)
         if c3.z * k < 0 { k = -k }  // the table is in front of the camera
         let a1 = (c1 * k).unit
@@ -206,6 +211,7 @@ public struct TableCamera: Equatable, Sendable {
         t = tt
         centre = c
         up = c.z > 0 ? 1 : -1
+        misfit = unlike
     }
 
     /// The camera's height above the table top.

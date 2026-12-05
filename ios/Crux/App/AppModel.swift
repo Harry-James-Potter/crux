@@ -58,6 +58,8 @@ final class AppModel {
     private var bestBefore: Double?
     /// The high scores' points when the game on show started.
     private var tableBefore: [Int] = []
+    /// Where the player's hips were last seen on the table, and when: the person to follow among several.
+    @ObservationIgnored private var lastPlace: (place: Vec2, time: Double)?
     /// UI tests: nothing saved or loaded, no Bluetooth or camera, the demo player on.
     let testing = ProcessInfo.processInfo.arguments.contains("-UITesting")
 
@@ -92,13 +94,13 @@ final class AppModel {
             demoPlayer = true
             allowFollowers = false
             // Sets over the last weeks, for Progress.
-            sessions = args.contains("-History") ? SampleHistory.make() : []
+            sessions = args.contains("-History") ? (SampleHistory.make() + SampleHistory.games()).sorted { $0.date > $1.date } : []
         } else {
             settings = AppModel.load(DrillSettings.self, AppModel.settingsKey) ?? DrillSettings()
             placement = AppModel.load(Placement.self, AppModel.placementKey) ?? Placement()
-            // Corners tapped as a mirror image before Crux swapped them back: the right way round from now on.
+            // Corners saved in any order, or tapped as a mirror image before: each named by the table's shape.
             let saved = AppModel.load(TableMarks.self, AppModel.marksKey) ?? TableMarks()
-            marks = TableMarks(corners: Table.unmirrored(saved.corners))
+            marks = TableMarks(corners: Table.assign(saved.corners) ?? saved.corners)
             appearance = Appearance(rawValue: d.string(forKey: AppModel.appearanceKey) ?? "") ?? .light
             #if targetEnvironment(simulator)
             demoPlayer = d.object(forKey: AppModel.demoKey) as? Bool ?? true
@@ -113,6 +115,7 @@ final class AppModel {
         pods.remembered = rememberedPods
         pods.onTap = { [weak self] pod, tap in self?.tapped(pod, tap) }
         camera.onBody = { [weak self] body in self?.saw(body) }
+        camera.choose = { [weak self] bodies in self?.playing(bodies) }
         engine.onLights = { [weak self] lights in self?.show(lights) }
         engine.onEvents = { [weak self] events in self?.handle(events) }
         host.onCommand = { [weak self] c in self?.remote(c) }
@@ -218,9 +221,38 @@ final class AppModel {
 
     /// Keeps four corners tapped on the camera picture; false when they don't make a table.
     @discardableResult
+    /// Finds the table on a frame of the camera, as the Notes app finds a page: the frame, the corners (where the tripod
+    /// usually sees them when nothing like a table is found), and whether they were found. The UI tests, without a
+    /// camera, look on a drawn table.
+    func findTable(_ done: @escaping (CGImage?, [Vec2], Bool) -> Void) {
+        let look: (CGImage?) -> Void = { [weak self] image in
+            guard let self, let image else {
+                done(nil, TableFinder.guess, false)
+                return
+            }
+            let aspect = Double(image.width) / Double(max(image.height, 1))
+            let fov = self.testing ? nil : self.camera.fieldOfView
+            DispatchQueue.global(qos: .userInitiated).async {
+                let best = TableFinder.best(TableDetector.quads(in: image), aspect: aspect, fieldOfView: fov)
+                DispatchQueue.main.async { done(image, best ?? TableFinder.guess, best != nil) }
+            }
+        }
+        if testing {
+            look(TableDetector.sample())
+        } else {
+            camera.snapshot(look)
+        }
+    }
+
+    /// A frame of the camera to adjust the corners on (the drawn table in the UI tests).
+    func frameForCorners(_ done: @escaping (CGImage?) -> Void) {
+        if testing { done(TableDetector.sample()) } else { camera.snapshot(done) }
+    }
+
+    /// The table's corners on the camera's picture, in any order: the shape tells which is which (see `Table.assign`).
     func useCorners(_ corners: [Vec2]) -> Bool {
-        // From the camera, your left is on the picture's right: corners tapped the other way are swapped back.
-        let m = TableMarks(corners: Table.unmirrored(corners))
+        guard let named = Table.assign(corners) else { return false }
+        let m = TableMarks(corners: named)
         guard let h = m.homography else { return false }
         marks = m
         homography = h
@@ -385,17 +417,27 @@ final class AppModel {
         }
     }
 
+    /// A point of the picture on the table, at the height of your hips; nil without the table marked.
+    private func onTable(_ p: CGPoint) -> Vec2? {
+        guard let h = homography else { return nil }
+        if let view = viewOfTable() { return view.locate(Vec2(p.x, p.y), height: settings.hipsAboveTable) }
+        return h.apply(Vec2(p.x, p.y))
+    }
+
+    /// Of the people the camera sees (the surest first), the one playing (see `Table.playing`): not a partner waiting
+    /// beside the table. The surest without the table marked, or when no one is behind your end.
+    private func playing(_ bodies: [BodyPoints]) -> Int? {
+        guard bodies.count > 1, homography != nil else { return nil }
+        let last = lastPlace.flatMap { bodies[0].time - $0.time < 1 ? $0.place : nil }
+        return Table.playing(bodies.map { $0.hips.flatMap(onTable) }, last: last)
+    }
+
     private func saw(_ body: BodyPoints) {
-        guard let h = homography else { return }
+        guard homography != nil else { return }
         // Your hips at their height, from yours; the wrist at the same height, so a swing is measured against the hips.
-        let above = settings.hipsAboveTable
-        let place: (CGPoint) -> Vec2?
-        if let view = viewOfTable() {
-            place = { view.locate(Vec2($0.x, $0.y), height: above) }
-        } else {
-            place = { h.apply(Vec2($0.x, $0.y)) }
-        }
+        let place = onTable
         let hips = body.hips.flatMap(place)
+        if let hips { lastPlace = (hips, body.time) }
         // A game: the racket hand of the player whose turn it is.
         let players = engine.machine.settings.players
         let right = engine.machine.play.flatMap { players.indices.contains($0.player) ? players[$0.player].rightHanded : nil }

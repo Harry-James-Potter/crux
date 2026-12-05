@@ -201,25 +201,79 @@ public enum SampleHistory {
         return out.reversed()
     }
 
-    /// One set by the demo player, judged as the camera would.
+    /// Two games of two demo players (named for their places), newest first: for the screenshots of each player's
+    /// progress.
+    public static func games(now: Date = Date(), seed: UInt64 = 11) -> [SessionRecord] {
+        var s = DrillSettings()
+        s.mode = .game
+        s.warmUp = 0
+        s.players = [GamePlayer(name: "Player 1"), GamePlayer(name: "Player 2", rightHanded: false)]
+        return [(3.3, SimulatedPlayer.Level.average), (0.4, .accurate)].enumerated().compactMap { i, game in
+            play(settings: s, level: game.1, seed: seed &+ UInt64(i) * 97, date: now.addingTimeInterval(-game.0 * 86_400))
+        }.reversed()
+    }
+
+    /// One set by the demo player, judged as the camera would; a game, a demo player for each turn.
     public static func play(settings: DrillSettings, level: SimulatedPlayer.Level, seed: UInt64, date: Date) -> SessionRecord? {
         var m = DrillMachine(settings: settings, tracking: true, seed: seed)
-        var player = SimulatedPlayer(level: level, rightHanded: settings.rightHanded, seed: seed &+ 1)
-        var at = SimulatedPlayer.ready(rightHanded: settings.rightHanded)
+        let hands = m.game ? GamePlayer.named(settings.players).map(\.rightHanded) : [settings.rightHanded]
+        var players = hands.enumerated().map { i, right in SimulatedPlayer(level: level, rightHanded: right, seed: seed &+ 1 &+ UInt64(i)) }
+        var who = 0
+        var at = SimulatedPlayer.ready(rightHanded: hands[0])
         var t = 0.0
         m.start(at: t)
         while m.phase != .finished, t < 900 {
             t += 1.0 / 60
             if m.ball != nil, let bt = m.ballTime {
-                at = player.hips(at: bt)
-                m.see(Pose(time: t, hips: at, wrist: player.wrist(at: bt)))
+                at = players[who].hips(at: bt)
+                m.see(Pose(time: t, hips: at, wrist: players[who].wrist(at: bt)))
             }
             for e in m.tick(at: t) {
                 if case .ball = e, let b = m.ball {
-                    player.plan(b.shot, interval: settings.interval, tolerance: settings.tolerance, from: at)
+                    // A game's next turn: its demo player walks in.
+                    if let p = m.play, p.player != who, players.indices.contains(p.player) {
+                        who = p.player
+                        at = SimulatedPlayer.ready(rightHanded: hands[who])
+                    }
+                    players[who].plan(b.shot, interval: m.interval, tolerance: settings.tolerance, from: at)
                 }
             }
         }
         return m.record(date: date)
+    }
+}
+
+extension ProgressReport {
+    /// The players of the games kept, the one who played last first.
+    public static func players(in records: [SessionRecord]) -> [String] {
+        var seen: [String] = []
+        for r in records.sorted(by: { $0.date > $1.date }) {
+            for t in (r.game?.turns ?? []).reversed() where !seen.contains(t.player) { seen.append(t.player) }
+        }
+        return seen
+    }
+
+    /// A player's game turns, each as a set of its own (its balls, its points), for that player's progress.
+    public static func turns(of player: String, in records: [SessionRecord]) -> [SessionRecord] {
+        var out: [SessionRecord] = []
+        for r in records {
+            guard let g = r.game else { continue }
+            let log = r.log ?? []
+            var start = 0
+            for t in g.turns {
+                let end = min(log.count, start + max(0, t.balls))
+                let balls = start < end ? Array(log[start ..< end]) : []
+                start = end
+                guard t.player == player else { continue }
+                var stats = SessionStats()
+                for b in balls {
+                    stats.add(Judgement(misses: b.misses, distance: b.distance, locked: b.misses.isEmpty, lockTime: b.lockTime))
+                    stats.add(b.score)
+                }
+                out.append(SessionRecord(date: r.date, duration: Double(t.balls) * r.interval, layout: r.layout, interval: r.interval,
+                                         balls: t.balls, tracked: r.tracked, stats: stats, log: balls))
+            }
+        }
+        return out
     }
 }
