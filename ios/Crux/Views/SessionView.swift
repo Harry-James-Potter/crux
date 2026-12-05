@@ -166,6 +166,11 @@ struct SessionView: View {
             } else if m.tracking {
                 Chip(text: st.seesYou ? "Tracking" : "Not seen", color: st.seesYou ? Theme.good : .orange)
             }
+            if m.tracking, m.swingSeen == true {
+                // Each swing the camera sees, for a moment: you can tell yours are seen.
+                Chip(text: "Swing", color: Theme.accent)
+                    .transition(.opacity)
+            }
             Spacer()
             Button {
                 if m.isActive { ending = true } else { model.closeSession() }
@@ -360,11 +365,13 @@ struct SessionView: View {
         }
     }
 
-    /// Which way to go, and how far.
+    /// Which way to go, and how far; in the hitting zone, what to do: swing, or hold it for the beat.
     private func move(_ m: LiveSet, _ b: Ball) -> String {
         guard let p = m.position else { return "not seen" }
+        if Judge.inZone(shot: b.shot, position: p, tolerance: m.settings.tolerance, stances: m.settings.stances) {
+            return m.settings.judgeAt == .swing ? "now swing" : "hold it"
+        }
         let d = b.shot.ideal - p
-        if d.length <= m.settings.tolerance { return "hold it" }
         let way = abs(d.x) >= abs(d.y) ? (d.x > 0 ? "Move right" : "Move left") : (d.y > 0 ? "Move back" : "Move in")
         return way + " · " + Words.centimetres(d.length)
     }

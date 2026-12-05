@@ -36,6 +36,8 @@ public struct LiveSet: Equatable, Codable, Sendable {
     public var changing: Bool?
     /// A game: the high scores' points when it started, most first (the app sets them), for the turns that make the table.
     public var tablePoints: [Int]?
+    /// The camera saw a swing a moment ago (shown, so you can tell your swings are seen).
+    public var swingSeen: Bool?
 
     public init(_ m: DrillMachine, base: Stances = .standard) {
         phase = m.phase
@@ -62,7 +64,11 @@ public struct LiveSet: Equatable, Codable, Sendable {
         ballScore = m.ball?.judgement != nil && !m.measuring && m.play?.warming != true ? m.log.last?.score : nil
         game = m.play
         changing = m.game ? m.changing : nil
+        swingSeen = m.swungAt.map { m.clock - $0 < LiveSet.swingShown }
     }
+
+    /// How long a swing is shown (s).
+    public static let swingShown = 0.8
 
     public var isRunning: Bool { phase == .running }
 

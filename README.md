@@ -10,7 +10,10 @@ The zone runs along the path, as you can meet the ball a little sooner or later 
 either way across the path from your reach, and from 20 cm nearer to 50 cm further back along it (Settings › Tolerance
 widens it). At your swing the ball is judged from where you stood just before it, and the target shows green (good) or
 red (missed: too close, too far, late, still moving…). A swing out of the zone, or on the move (an arm swinging on the
-way), doesn't end the ball while there's time for another: the last one counts.
+way), doesn't end the ball while there's time for another: the last one counts. The camera sees a swing from your
+wrist's speed against your hips, and a **Swing** chip shows each one it sees. To train the footwork alone, set Settings ›
+Judge at to **The beat**: each ball is then judged at 80% of the time between balls, from where you stand, no swing
+needed.
 
 Two layouts:
 

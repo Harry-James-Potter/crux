@@ -325,6 +325,7 @@ struct DrillView: View {
         if model.demoPlayer { return "The demo player moves for you." }
         if !model.tableMarked { return "Lights only. Mark the table to add the tracker." }
         if model.readySpots.isEmpty { return "No pods ready: the set plays on screen." }
-        return "Or tap any pod to start."
+        // How a ball is judged (Settings › Judge at).
+        return st.judgeAt == .swing ? "Get green, then swing: each ball is judged at your swing." : "Get green by the beat: each ball is judged then."
     }
 }
