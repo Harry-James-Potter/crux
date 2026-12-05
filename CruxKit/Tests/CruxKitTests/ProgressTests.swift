@@ -12,6 +12,13 @@ final class ProgressTests: XCTestCase {
         // Position: full within 5 cm, nothing from 40 cm, in between in a line.
         XCTAssertEqual(BallScore(judgement(10, lock: 0.3), interval: 1.25, tolerance: 10).position, 60 * 30 / 35, accuracy: 1e-9)
         XCTAssertEqual(BallScore(judgement(45, lock: 0.3, [.tooFar]), interval: 1.25, tolerance: 10).position, 0)
+        // Judged by the hitting zone: full on the spot, 70% at the zone's edge, none from three times as far.
+        func zoned(_ z: Double) -> Double {
+            BallScore(Judgement(misses: [], distance: 30, locked: true, lockTime: 0.3, zone: z), interval: 1.25, tolerance: 10).position
+        }
+        for (z, points) in [(0.0, 60.0), (0.5, 51), (1, 42), (2, 21), (3, 0), (4, 0)] {
+            XCTAssertEqual(zoned(z), points, accuracy: 1e-9)
+        }
         // Speed: full in the first 35% of the time between balls, nothing when never there.
         let slow = BallScore(judgement(3, lock: 0.9), interval: 1.25, tolerance: 10)
         XCTAssertEqual(slow.speed, 30 * (1.25 - 0.9) / (0.65 * 1.25), accuracy: 1e-9)

@@ -22,30 +22,54 @@ final class TrackingTests: XCTestCase {
     private let shot = Shot(from: Vec2(64, 4.5), to: Vec2(148, 205), onSideLine: true, rightHanded: true, pivot: true,
                             stances: .standard)!
 
-    private func judge(_ p: Vec2?, speed: Double = 0, onTarget: Bool = true, swung: Bool = true, require: Bool = true) -> Judgement {
-        Judge.judge(shot: shot, position: p, speed: speed, trackerOnTarget: onTarget, tolerance: 10, swung: swung,
-                    requireSwing: require, stances: .standard, lockTime: 0.5)
+    private func judge(_ p: Vec2?, speed: Double = 0, swung: Bool = true, require: Bool = true) -> Judgement {
+        Judge.judge(shot: shot, position: p, speed: speed, tolerance: 10, swung: swung, requireSwing: require,
+                    stances: .standard, lockTime: 0.5)
+    }
+
+    /// A place for this ball: so far across its path (on the side of the stroke) and along it, from where it's met.
+    private func at(_ lateral: Double, _ depth: Double) -> Vec2 {
+        let u = shot.direction
+        return shot.contact + Vec2(u.y, -u.x) * (shot.side * lateral) + u * depth
     }
 
     func testJudging() {
         let ideal = shot.ideal
+        XCTAssertEqual(at(45, 15).distance(to: ideal), 0, accuracy: 1e-9)
         let good = judge(ideal + Vec2(3, -4))
         XCTAssertTrue(good.good)
         XCTAssertTrue(good.locked)
         XCTAssertEqual(good.distance ?? 0, 5, accuracy: 1e-9)
         XCTAssertEqual(good.lockTime, 0.5)
+        XCTAssertLessThan(good.zone ?? 9, 0.5)
+        // Your stroke crosses the ball's path: anywhere in the hitting zone counts, along the path most of all (15 cm
+        // either way across it, from 20 cm nearer to 50 cm further back, at the 10 cm tolerance).
+        for p in [at(45 + 14, 15), at(45 - 14, 15), at(45, 15 - 19), at(45, 15 + 49), at(45 + 10, 15 + 40)] {
+            XCTAssertTrue(judge(p).good, "\(shot.stance(of: p))")
+        }
+        XCTAssertEqual(judge(at(45, 15)).zone ?? -1, 0, accuracy: 1e-9)
+        XCTAssertEqual(judge(at(45 + 15, 15)).zone ?? -1, 1, accuracy: 1e-9)
+        XCTAssertEqual(judge(at(45, 15 - 20)).zone ?? -1, 1, accuracy: 1e-9)
+        XCTAssertEqual(judge(at(45, 15 + 50)).zone ?? -1, 1, accuracy: 1e-9)
         // Forehand, right-handed: you stand to the left of the ball. To its right is the wrong side.
         XCTAssertEqual(judge(shot.contact + Vec2(10, 15)).misses, [.wrongSide])
-        XCTAssertEqual(judge(ideal + Vec2(25, 0)).misses, [.tooClose])
-        XCTAssertEqual(judge(ideal + Vec2(-25, 0)).misses, [.tooFar])
-        XCTAssertEqual(judge(ideal + Vec2(0, -14)).misses, [.late])
-        XCTAssertEqual(judge(ideal + Vec2(0, 30)).misses, [.tooFarBack])
+        // Out of the zone: the side it's furthest out on.
+        XCTAssertEqual(judge(at(45 - 20, 15)).misses, [.tooClose])
+        XCTAssertEqual(judge(at(45 + 20, 15)).misses, [.tooFar])
+        XCTAssertEqual(judge(at(45, 15 - 25)).misses, [.late])
+        XCTAssertEqual(judge(at(45, 15 + 60)).misses, [.tooFarBack])
+        XCTAssertEqual(judge(at(45 + 20, 15 + 60)).misses, [.tooFar])
+        // Settled before the swing: a little sway is fine, running isn't.
+        XCTAssertTrue(judge(ideal, speed: 90).good)
         XCTAssertEqual(judge(ideal, speed: 120).misses, [.stillMoving])
         XCTAssertEqual(judge(ideal, swung: false).misses, [.noSwing])
         XCTAssertTrue(judge(ideal, swung: false, require: false).good)
         XCTAssertEqual(judge(nil).misses, [.notSeen])
-        // In the right spot, but the tracker isn't on the target.
-        XCTAssertFalse(judge(ideal, onTarget: false).locked)
+        XCTAssertTrue(Judge.inZone(shot: shot, position: at(45, 60), tolerance: 10, stances: .standard))
+        XCTAssertFalse(Judge.inZone(shot: shot, position: at(45, 70), tolerance: 10, stances: .standard))
+        XCTAssertFalse(Judge.inZone(shot: shot, position: shot.contact + Vec2(10, 15), tolerance: 10, stances: .standard))
+        // A wider tolerance, a wider zone.
+        XCTAssertEqual(HittingZone(tolerance: 20), HittingZone(across: 30, nearer: 40, back: 100))
     }
 
     func testMotionTrack() throws {

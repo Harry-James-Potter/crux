@@ -36,6 +36,43 @@ final class MachineTests: XCTestCase {
         }
     }
 
+    func testASwingOnTheWayDoesNotEndTheBall() throws {
+        var m = DrillMachine(settings: settings(balls: 1), tracking: true, seed: 4)
+        var t = 1000.0
+        m.start(at: t)
+        var judged: Judgement?
+        var judgedAt: Double?
+        var greenFirst = false
+        while m.phase != .finished, t < 1010 {
+            t += 1.0 / 60
+            if let b = m.ball, let bt = m.ballTime {
+                let s = b.shot, u = s.direction, want = Stances.standard[s.stroke]
+                func at(_ lateral: Double, _ depth: Double) -> Vec2 { s.contact + Vec2(u.y, -u.x) * (s.side * lateral) + u * depth }
+                // Too far from the ball's path at first, an arm swinging on the way; then on its path 35 cm further back
+                // than the hitting spot, settled, and the stroke.
+                let hips = bt < 0.6 ? at(want.lateral + 60, want.depth) : at(want.lateral, want.depth + 35)
+                var arm = 25.0
+                for swing in [0.5, 1.05] where abs(bt - swing) < 0.12 {
+                    arm = 25 - 130 * sin(Double.pi * (bt - swing + 0.12) / 0.24)
+                }
+                m.see(Pose(time: t, hips: hips, wrist: hips + Vec2(arm, 0)))
+            }
+            for e in m.tick(at: t) {
+                if case let .judged(j) = e {
+                    judged = j
+                    judgedAt = m.ballTime
+                }
+            }
+            if let b = m.ball, b.judgement == nil, b.locked { greenFirst = true }
+        }
+        // Not judged at the first swing, from out of the zone: at the stroke, from on the ball's path.
+        let j = try XCTUnwrap(judged)
+        XCTAssertTrue(j.good, "\(j.misses)")
+        XCTAssertGreaterThan(judgedAt ?? 0, 0.8)
+        // Green (in the zone) before the stroke.
+        XCTAssertTrue(greenFirst)
+    }
+
     func testLightsOnlyWithoutTheCamera() {
         var m = DrillMachine(settings: settings(balls: 8), tracking: false, seed: 1)
         XCTAssertEqual(m.phase, .idle)

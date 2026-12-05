@@ -88,6 +88,8 @@ public struct DrillMachine: Sendable {
     public static let countdownTime = 3.0
     /// A swing earlier than this in a ball's time (as a share of the interval) belongs to the ball before.
     public static let swingWindowStart = 0.3
+    /// A swing this close to the next ball is the last one there's time for: judged as it comes (s).
+    public static let lastChance = 0.35
     /// On the beat: this share of the interval.
     public static let beat = 0.8
 
@@ -138,6 +140,9 @@ public struct DrillMachine: Sendable {
     private var offset = 0.0
     /// The absolute time of the last swing's peak, not yet used.
     private var pendingSwing: Double?
+    /// A swing of this ball from out of the zone, or on the move (the moment just before it): judged at the end of the
+    /// ball unless a better one comes.
+    private var earlySwing: Double?
     /// The hitting spot of each slot on your half, for the ball in play (nil for a slot without a pod).
     public private(set) var spots: [Vec2?] = []
     private let near: [Slot]
@@ -208,6 +213,7 @@ public struct DrillMachine: Sendable {
         tracker.reset()
         swings.reset()
         pendingSwing = nil
+        earlySwing = nil
         round = 0
         inRound = 0
         restLeft = 0
@@ -305,6 +311,7 @@ public struct DrillMachine: Sendable {
                 tracker.reset()
                 swings.reset()
                 pendingSwing = nil
+                earlySwing = nil
                 events += newBall()
             } else if p.changeLeft < 3, before.rounded(.down) != p.changeLeft.rounded(.down) {
                 events.append(.cue)
@@ -324,12 +331,18 @@ public struct DrillMachine: Sendable {
         if tracking, b.judgement == nil {
             if let p = hips.position(at: t) {
                 let target = near.firstIndex(of: b.target)
-                if let i = tracker.update(position: p, spots: spots, target: target) {
+                // Where the ball is met from (your stroke crosses its path): the white light on the target, which turns
+                // green, wherever along the path you are.
+                let inZone = Judge.inZone(shot: b.shot, position: p, tolerance: settings.tolerance, stances: settings.stances)
+                if inZone, let target {
+                    tracker.hold(target)
+                    b.tracker = b.target.id
+                } else if let i = tracker.update(position: p, spots: spots, target: target) {
                     b.tracker = near[i].id
                 } else {
                     b.tracker = nil
                 }
-                let lockedNow = b.tracker == b.target.id && p.distance(to: b.shot.ideal) <= settings.tolerance
+                let lockedNow = inZone && b.tracker == b.target.id
                 if lockedNow, b.lockTime == nil {
                     b.lockTime = bt
                     events.append(.locked)
@@ -346,7 +359,15 @@ public struct DrillMachine: Sendable {
                 if let s = pendingSwing {
                     let sbt = s - offset - b.start
                     if sbt >= DrillMachine.swingWindowStart * interval, sbt <= interval + 0.05 {
-                        events += judge(&b, at: s, swung: true)
+                        // Judged from the stance just before the swing. One from out of the zone, or on the move (an arm
+                        // swinging on the way), doesn't end the ball while there's time for another: the last one
+                        // counts, at the end of the ball.
+                        let at = s - Judge.beforeSwing
+                        if judgement(b, at: at, swung: true).good || sbt > interval - DrillMachine.lastChance {
+                            events += judge(&b, at: at, swung: true)
+                        } else {
+                            earlySwing = at
+                        }
                     }
                     pendingSwing = nil
                 }
@@ -355,7 +376,7 @@ public struct DrillMachine: Sendable {
             pendingSwing = nil
         }
         if bt >= interval {
-            if tracking, b.judgement == nil { events += judge(&b, at: t, swung: false) }
+            if tracking, b.judgement == nil { events += judge(&b, at: earlySwing ?? t, swung: earlySwing != nil) }
             ball = b
             balls += 1
             if game, var p = play {
@@ -413,11 +434,15 @@ public struct DrillMachine: Sendable {
         return events
     }
 
+    /// A ball judged from where you were at `time`, and how fast you moved then.
+    private func judgement(_ b: Ball, at time: Double, swung: Bool) -> Judgement {
+        Judge.judge(shot: b.shot, position: hips.position(at: time), speed: hips.speed(at: time), tolerance: settings.tolerance,
+                    swung: swung, requireSwing: settings.judgeAt == .swing, stances: settings.stances, lockTime: b.lockTime)
+    }
+
     private mutating func judge(_ b: inout Ball, at time: Double, swung: Bool) -> [DrillEvent] {
         let p = hips.position(at: time)
-        let j = Judge.judge(shot: b.shot, position: p, speed: hips.speed(at: time), trackerOnTarget: b.tracker == b.target.id,
-                            tolerance: settings.tolerance, swung: swung, requireSwing: settings.judgeAt == .swing,
-                            stances: settings.stances, lockTime: b.lockTime)
+        let j = judgement(b, at: time, swung: swung)
         b.judgement = j
         // A game's warm-up: judged, so you see how it went, but nothing counts.
         if game, play?.warming == true { return [.judged(j)] }
@@ -493,6 +518,7 @@ public struct DrillMachine: Sendable {
                         pivot: s.pivot, stances: s.stances)?.ideal
         }
         pendingSwing = nil
+        earlySwing = nil
         ball = Ball(number: balls + 1, start: clock, from: pick.from, target: pick.target, shot: shot)
         return [.ball(balls + 1)]
     }

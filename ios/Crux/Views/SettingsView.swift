@@ -8,7 +8,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         Form {
-            Section("Drill") {
+            Section {
                 Picker("Ball every", selection: $model.settings.interval) {
                     ForEach(DrillSettings.intervals, id: \.self) { v in Text(Words.seconds(v)).tag(v) }
                 }
@@ -32,6 +32,11 @@ struct SettingsView: View {
                 Picker("Set", selection: $model.settings.ballsPerSet) {
                     ForEach(DrillSettings.setLengths, id: \.self) { n in Text(Words.setLength(n)).tag(n) }
                 }
+            } header: {
+                Text("Drill")
+            } footer: {
+                let zone = HittingZone(tolerance: model.settings.tolerance)
+                Text("A ball is good when your stroke crosses its path: across it, \(Int(zone.across)) cm either way from your reach; along it, from \(Int(zone.nearer)) cm nearer to \(Int(zone.back)) cm further back. Tolerance sets how wide.")
             }
 
             Section {

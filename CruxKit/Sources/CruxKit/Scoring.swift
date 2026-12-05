@@ -19,7 +19,8 @@ public struct BallScore: Equatable, Codable, Sendable {
         self.balance = balance
     }
 
-    /// Position: full within half the tolerance of the hitting spot, none from four times it. Speed: full when you got
+    /// Position: full on the hitting spot, 70% at the edge of the hitting zone, none from three times as far (balls judged
+    /// before the zone: full within half the tolerance of the spot, none from four times it). Speed: full when you got
     /// there in the first 35% of the time between balls, none when you never did. Balance: none when still moving.
     public init(_ j: Judgement, interval: Double, tolerance: Double) {
         let unplayed: Set<Miss> = [.notSeen, .noSwing, .wrongSide]
@@ -27,9 +28,14 @@ public struct BallScore: Equatable, Codable, Sendable {
             self.init(position: 0, speed: 0, balance: 0)
             return
         }
-        let t = max(tolerance, 1)
-        let near = t / 2, far = 4 * t
-        let position = BallScore.positionMax * min(max((far - d) / (far - near), 0), 1)
+        let position: Double
+        if let z = j.zone {
+            position = BallScore.positionMax * (z <= 1 ? 1 - 0.3 * z : 0.7 * max(0, 1 - (z - 1) / 2))
+        } else {
+            let t = max(tolerance, 1)
+            let near = t / 2, far = 4 * t
+            position = BallScore.positionMax * min(max((far - d) / (far - near), 0), 1)
+        }
         var speed = 0.0
         if let lt = j.lockTime, interval > 0 {
             speed = BallScore.speedMax * min(max((interval - lt) / (0.65 * interval), 0), 1)

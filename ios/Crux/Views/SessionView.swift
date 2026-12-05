@@ -684,7 +684,7 @@ struct SessionView: View {
             }
             .accessibilityElement(children: .combine)
             HStack(alignment: .center, spacing: 12) {
-                StanceTarget(offset: offset, tolerance: m.settings.tolerance, marks: marks)
+                StanceTarget(offset: offset, tolerance: m.settings.tolerance, marks: marks, direction: m.ball?.shot.direction ?? Vec2(0, 1))
                     .frame(width: side, height: side)
                 if withPicture, let picture {
                     RemotePictureView(picture: picture)
@@ -848,6 +848,8 @@ struct StanceTarget: View {
     /// "Table" above the rings.
     var showsTable = true
     var label: String? = nil
+    /// The ball's way across the table: the hitting zone lies along it (straight down the table when not given).
+    var direction = Vec2(0, 1)
 
     var body: some View {
         Canvas { ctx, size in
@@ -856,7 +858,10 @@ struct StanceTarget: View {
             guard r > 10 else { return }
             let c = CGPoint(x: size.width / 2, y: size.height / 2 + (showsTable ? 8 : 0))
             let t = max(tolerance, 1)
-            let k = r / (4 * t)
+            // Out to just past the hitting zone's far side.
+            let zone = HittingZone(tolerance: t)
+            let reach = zone.back + t
+            let k = r / reach
             func ring(_ cm: Double) -> Path {
                 Path(ellipseIn: CGRect(x: c.x - cm * k, y: c.y - cm * k, width: 2 * cm * k, height: 2 * cm * k))
             }
@@ -867,14 +872,28 @@ struct StanceTarget: View {
                 if len > r - inset { p = CGPoint(x: p.x / len * (r - inset), y: p.y / len * (r - inset)) }
                 return CGPoint(x: c.x + p.x, y: c.y + p.y)
             }
-            let on = offset.map { $0.length <= t } ?? false
-            ctx.fill(ring(4 * t), with: .color(Theme.floor))
-            ctx.fill(ring(t), with: .color(Theme.good.opacity(on ? 0.4 : 0.15)))
-            for cm in [4 * t, 2 * t] {
+            // The hitting zone, along the ball's path: anywhere in it, your stroke crosses the ball's way.
+            let u = direction.length > 0 ? direction.normalized : Vec2(0, 1)
+            let across = Vec2(u.y, -u.x)
+            func at(_ a: Double, _ d: Double) -> CGPoint {
+                let p = across * a + u * d
+                return CGPoint(x: c.x + p.x * k, y: c.y + p.y * k)
+            }
+            var area = Path()
+            area.addLines([at(-zone.across, -zone.nearer), at(zone.across, -zone.nearer), at(zone.across, zone.back),
+                           at(-zone.across, zone.back)])
+            area.closeSubpath()
+            let on = offset.map { o in
+                zone.ratio(Stance(lateral: o.x * across.x + o.y * across.y, depth: o.x * u.x + o.y * u.y)) <= 1
+            } ?? false
+            ctx.fill(ring(reach), with: .color(Theme.floor))
+            ctx.fill(area, with: .color(Theme.good.opacity(on ? 0.4 : 0.15)))
+            for cm in [reach, reach / 2] {
                 ctx.stroke(ring(cm), with: .color(Color.secondary.opacity(0.45)), lineWidth: 1.5)
             }
-            ctx.stroke(ring(t), with: .color(Theme.good), lineWidth: 2)
-            ctx.stroke(ring(t / 2), with: .color(Theme.good.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            ctx.stroke(area, with: .color(Theme.good), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+            // The hitting spot itself.
+            ctx.stroke(ring(t / 2), with: .color(Theme.good.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             var cross = Path()
             cross.move(to: CGPoint(x: c.x - r, y: c.y))
             cross.addLine(to: CGPoint(x: c.x + r, y: c.y))

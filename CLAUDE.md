@@ -22,7 +22,8 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
   place from one layout to the other), `TableFinder.swift` (the table's corners named from their shape, in any order:
   the camera is behind the far end, facing you; the table among the quadrilaterals Vision finds, by how like a table
   seen from the tripod each is (`TableCamera.misfit`), two halves joined at the net; the person playing among several), `Shot.swift` (a ball: contact
-  point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging, the hips' track, swings),
+  point, zone, stroke, where to stand), `Tracking.swift` (the tracker light, judging by the hitting zone along the ball's path (`HittingZone`, from
+  the stance just before the swing), the hips' track, swings),
   `DrillMachine.swift` (a set, HIIT's rounds and rests, or a game's turns: lights, judging, counts, each ball's points and
   record, on a clock you give it), `Game.swift` (a game's rules: the warm-up, lives, combos, levels; players, turns,
   standings, what to beat, the high scores), `Scoring.swift` (`BallScore`: a ball's points out of 100, position 60, speed 30, balance 10;
@@ -57,7 +58,9 @@ called Crux; the pods keep their name, BlazePod. It follows Orion's design (the 
 - `[testflight]` in a commit message sends that commit to TestFlight once CI passes (release.yml). The repository is
   public and so are the workflow's logs: keep names, the team ID and anything from the build out of them.
 - The drill's geometry comes from the interactive prototype made before the app (the shot, zones, stances, tracker bias
-  8 cm and hold 6 cm, tolerance 10 cm). Where to stand is beside the ball and behind it along the ball's path, so a
+  8 cm and hold 6 cm, tolerance 10 cm). Judging has moved on from it: a ball is good in the hitting zone, where your
+  stroke crosses the ball's path (1.5× the tolerance across, 2× nearer to 5× further back), not within the tolerance
+  of one spot; the target is green as soon as you're in it, and a swing out of the zone doesn't end the ball while another can come. Where to stand is beside the ball and behind it along the ball's path, so a
   diagonal ball comes in front of you. Change core.js and `Shot` together, with the reference values in `TableTests`.
 - Swift 5 language mode, minimal concurrency checking, iOS 17. Classes aren't `@MainActor`: Core Bluetooth runs on the
   main queue and camera results are passed to the main queue.
