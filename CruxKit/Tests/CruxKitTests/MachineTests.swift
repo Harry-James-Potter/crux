@@ -43,6 +43,7 @@ final class MachineTests: XCTestCase {
         var judged: Judgement?
         var judgedAt: Double?
         var greenFirst = false
+        var swingsShown = 0
         while m.phase != .finished, t < 1010 {
             t += 1.0 / 60
             if let b = m.ball, let bt = m.ballTime {
@@ -64,7 +65,11 @@ final class MachineTests: XCTestCase {
                 }
             }
             if let b = m.ball, b.judgement == nil, b.locked { greenFirst = true }
+            if LiveSet(m).swingSeen == true { swingsShown += 1 }
         }
+        // Each swing shown for a moment.
+        XCTAssertGreaterThan(swingsShown, 30)
+        XCTAssertNotNil(m.swungAt)
         // Not judged at the first swing, from out of the zone: at the stroke, from on the ball's path.
         let j = try XCTUnwrap(judged)
         XCTAssertTrue(j.good, "\(j.misses)")

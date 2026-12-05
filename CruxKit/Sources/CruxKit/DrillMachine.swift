@@ -140,6 +140,8 @@ public struct DrillMachine: Sendable {
     private var offset = 0.0
     /// The absolute time of the last swing's peak, not yet used.
     private var pendingSwing: Double?
+    /// When the camera last saw a swing, on the set's clock: shown, so you can tell your swings are seen.
+    public private(set) var swungAt: Double?
     /// A swing of this ball from out of the zone, or on the move (the moment just before it): judged at the end of the
     /// ball unless a better one comes.
     private var earlySwing: Double?
@@ -214,6 +216,7 @@ public struct DrillMachine: Sendable {
         swings.reset()
         pendingSwing = nil
         earlySwing = nil
+        swungAt = nil
         round = 0
         inRound = 0
         restLeft = 0
@@ -262,7 +265,10 @@ public struct DrillMachine: Sendable {
     public mutating func see(_ pose: Pose) {
         guard let h = pose.hips else { return }
         hips.add(h, at: pose.time)
-        if let w = pose.wrist, let s = swings.add(w - h, at: pose.time) { pendingSwing = s }
+        if let w = pose.wrist, let s = swings.add(w - h, at: pose.time) {
+            pendingSwing = s
+            swungAt = s - offset
+        }
     }
 
     // MARK: Time
