@@ -43,6 +43,31 @@ struct DashboardView: View {
 
     private var wide: Bool { sizeClass == .regular }
 
+    /// Whose progress is shown, and the others to choose from.
+    private func whose(_ players: [String]) -> some View {
+        Menu {
+            Picker("Whose progress", selection: $player) {
+                Text("Your sets").tag(String?.none)
+                ForEach(players, id: \.self) { name in
+                    Text(name).tag(String?.some(name))
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "person.2")
+                Text(player ?? "Your sets").fontWeight(.semibold).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+            }
+            .font(.subheadline)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 38)
+            .glassCapsule()
+        }
+        .accessibilityLabel("Whose progress: \(player ?? "your sets")")
+        .accessibilityIdentifier("player")
+    }
+
     var body: some View {
         Group {
             if model.sessions.isEmpty {
@@ -55,7 +80,7 @@ struct DashboardView: View {
                 let records = who.map { ProgressReport.turns(of: $0, in: model.sessions) } ?? model.sessions
                 let report = ProgressReport(records: records, since: span.start(now), now: now)
                 ScrollView {
-                    content(report)
+                    content(report, players: players)
                         .padding(.horizontal, wide ? 24 : 16)
                         .padding(.vertical, 12)
                         .frame(maxWidth: 1100)
@@ -65,31 +90,12 @@ struct DashboardView: View {
         }
         .background(Theme.floor.ignoresSafeArea())
         .navigationTitle("Progress")
-        .toolbar {
-            // Each player of the games has progress of their own: their turns, apart from your sets.
-            let players = ProgressReport.players(in: model.sessions)
-            if !players.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Whose progress", selection: $player) {
-                            Text("Your sets").tag(String?.none)
-                            ForEach(players, id: \.self) { name in
-                                Text(name).tag(String?.some(name))
-                            }
-                        }
-                    } label: {
-                        Label(player ?? "Your sets", systemImage: "person.2")
-                            .labelStyle(.titleAndIcon)
-                    }
-                    .accessibilityLabel("Whose progress: \(player ?? "your sets")")
-                    .accessibilityIdentifier("player")
-                }
-            }
-        }
     }
 
-    private func content(_ r: ProgressReport) -> some View {
+    private func content(_ r: ProgressReport, players: [String]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
+            // Each player of the games has progress of their own: their turns, apart from your sets.
+            if !players.isEmpty { whose(players) }
             WeekCard(report: r, large: true)
             // One choice of period, above everything it changes.
             Picker("Period", selection: $span) {
